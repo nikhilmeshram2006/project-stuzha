@@ -5,6 +5,33 @@
 > 🚧 Project Stuzha is currently under active development. Features, architecture, and implementation are subject to change.
 
 Project Stuzha aims to provide a modern development environment accessible through both desktop applications and web browsers.
+....
+
+## Development Progress
+
+> This section tracks development progress before the first public release.
+
+**Overall Progress**
+
+![Progress](https://img.shields.io/badge/Progress-25%25-yellow)
+
+`█████░░░░░░░░░░░░░░░` 25%
+
+### Development Roadmap
+
+| Module | Status |
+|---|---|
+| Architecture & Planning | ✅ Completed |
+| Project Setup | ✅ Completed |
+| Core Backend | 🚧 In Progress |
+| Frontend Development | ⏳ Planned |
+| Integration & Testing | ⏳ Planned |
+| Documentation | ⏳ Planned |
+| First Public Release | ⏳ Planned |
+
+---
+
+*Progress will be updated as development continues.*
 
 ## Vision
 
