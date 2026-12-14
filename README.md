@@ -17,8 +17,6 @@ Project Stuzha aims to provide a modern development environment accessible throu
 
 ![Progress](https://img.shields.io/badge/Development-65%25-yellow?style=for-the-badge)
 
-`█████████████░░░░░░░` **65%**
-
 ### Development Roadmap
 
 | Component | Status |
