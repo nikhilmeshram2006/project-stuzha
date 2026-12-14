@@ -7,29 +7,35 @@
 Project Stuzha aims to provide a modern development environment accessible through both desktop applications and web browsers.
 ....
 
+
 ## Development Progress
 
-> This section tracks development progress before the first public release.
+> Project Stuzha is currently under active development.
+> Follow the progress as we build towards the first public release.
 
-**Overall Progress**
+### Overall Progress
 
-![Progress](https://img.shields.io/badge/Progress-25%25-yellow)
+![Progress](https://img.shields.io/badge/Development-65%25-yellow?style=for-the-badge)
 
-`█████░░░░░░░░░░░░░░░` 25%
+`█████████████░░░░░░░` **65%**
 
 ### Development Roadmap
 
-| Module | Status |
+| Component | Status |
 |---|---|
-| Architecture & Planning | ✅ Completed |
-| Project Setup | ✅ Completed |
-| Core Backend | 🚧 In Progress |
-| Frontend Development | ⏳ Planned |
-| Integration & Testing | ⏳ Planned |
-| Documentation | ⏳ Planned |
-| First Public Release | ⏳ Planned |
-
----
+| React + Vite Frontend | ✅ Completed |
+| Monaco Code Editor | ✅ Completed |
+| File Explorer & Saving | ✅ Completed |
+| PowerShell Terminal | ✅ Completed |
+| Backend Server | ✅ Completed |
+| Backend Execution API | ✅ Completed |
+| Docker Integration | ✅ Completed |
+| JavaScript Execution | ✅ Completed |
+| Python Execution | 🚧 In Progress |
+| Language Selection | 🚧 In Progress |
+| Integration & Testing | ⏳ Pending |
+| Optimization | ⏳ Pending |
+| Public Release | ⏳ Pending |
 
 *Progress will be updated as development continues.*
 
