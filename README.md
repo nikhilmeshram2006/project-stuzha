@@ -53,12 +53,14 @@ Stuzha is being developed with a local-first foundation and a long-term hybrid a
 | Resizable panels       | Flexible IDE workspace layout                     | Implemented |
 | PostgreSQL integration | Database connection through Prisma                | Implemented |
 | Database models        | Users, sessions, projects and project memberships | Implemented |
+| Authentication         | Register, sign in and sign out with bcrypt hashes | Implemented |
+| Session-gated API      | Workspace, execution and terminal need a session  | Implemented |
 
 *Implemented features are part of the current codebase; individual workflows are still undergoing runtime testing.*
 
 ### Planned features
 
-- **Authentication:** Registration, login, secure sessions and account management.
+- **Account management:** Email verification, password reset and profile settings.
 - **Cloud storage:** Save and synchronize projects across devices.
 - **Git integration:** Repository management and GitHub connectivity.
 - **AI coding assistant:** Code generation, explanations, debugging and refactoring.
@@ -86,7 +88,7 @@ Project Stuzha uses a modern TypeScript-based development stack.
 | Real-time communication | Socket.IO     |
 | Database                | PostgreSQL    |
 | ORM                     | Prisma        |
-| Cache / queues          | Redis         |
+| Cache / queues          | Redis (provisioned, not yet used) |
 | Code execution          | Docker        |
 | JavaScript runtime      | Node.js 24    |
 | Python runtime          | Python 3.13   |
@@ -113,6 +115,8 @@ project-stuzha/
 │   ├── web/
 │   │   └── src/
 │   │       ├── App.tsx
+│   │       ├── Auth.tsx
+│   │       ├── auth.ts
 │   │       ├── App.css
 │   │       └── main.tsx
 │   │
@@ -125,7 +129,8 @@ project-stuzha/
 │       │       └── auth.ts
 │       │
 │       ├── prisma/
-│       │   └── schema.prisma
+│       │   ├── schema.prisma
+│       │   └── migrations/
 │       │
 │       └── workspaces/
 │
@@ -193,7 +198,6 @@ REDIS_URL="redis://localhost:6379"
 PORT=3001
 NODE_ENV=development
 
-SESSION_SECRET="replace-with-a-long-random-secret"
 FRONTEND_URL="http://localhost:5173"
 
 OPENAI_API_KEY=
@@ -215,7 +219,7 @@ docker compose up -d
 This starts:
 
 - PostgreSQL
-- Redis
+- Redis (provisioned for later work; no application code connects to it yet)
 
 Check their status:
 
@@ -283,6 +287,10 @@ http://127.0.0.1:3001/api/health
 
 The health endpoint should report that the API and database are operational.
 
+`/api/health` is the only public route. Open the frontend, create an account on the sign-in screen, and the workspace, the run button and the terminal become available. Requests without a session answer `401`.
+
+Load the frontend from `http://localhost:5173`, not `127.0.0.1`, so the session cookie is treated as first-party when it is sent to the API at `http://localhost:3001`.
+
 ## Development Commands
 
 | Command                            | Purpose                        |
@@ -312,8 +320,11 @@ Project Stuzha is being developed incrementally.
 - [x] PostgreSQL and Redis infrastructure
 - [x] Prisma database integration
 - [x] Initial user, session and project database models
-- [ ] Complete authentication and session testing
-- [ ] Authentication UI
+- [x] Authentication API with bcrypt password hashing
+- [x] Session-gated workspace API, execution endpoint and terminal
+- [x] Authentication UI
+- [ ] Authentication runtime testing against a live database
+- [ ] Email verification and password reset
 - [ ] Cloud project storage
 - [ ] Git and GitHub integration
 - [ ] Multi-provider AI gateway
@@ -332,6 +343,10 @@ Security is a core requirement for the long-term architecture.
 
 The current development version uses:
 
+- Password hashing with bcrypt (cost factor 12).
+- Database-backed sessions; only a SHA-256 hash of the session token is stored.
+- An `httpOnly`, `SameSite=Lax` session cookie.
+- Session checks on the workspace API, the execution endpoint, the development-server controls and the Socket.IO terminal handshake.
 - Docker-based execution environments.
 - Network isolation for code execution containers.
 - Execution resource limits.
@@ -339,7 +354,13 @@ The current development version uses:
 - Environment-based configuration.
 - Local-only database and Redis port bindings.
 
-**Important:** The current application is a development build, not a production-ready public cloud IDE. The backend terminal currently runs with the permissions of the operating-system account. Do not expose it publicly. Multi-user authentication, authorization, isolation, CSRF protection and production deployment hardening must be completed before hosting untrusted users.
+**Important:** This is still a development build, not a production-ready public cloud IDE.
+
+- The server is single-tenant. Every signed-in account shares one workspace directory and one operating-system account, and the terminal runs with that account's permissions. Authentication decides who may open a terminal; it does not isolate one account's files from another's.
+- There is no CSRF token, no rate limiting or login lockout, no email verification and no password reset.
+- The server speaks plain HTTP. Run it locally and keep the port off the internet.
+
+Multi-user isolation, CSRF protection, rate limiting and deployment hardening must be completed before hosting untrusted users.
 
 ## Project Philosophy
 

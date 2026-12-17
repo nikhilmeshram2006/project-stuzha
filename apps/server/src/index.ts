@@ -9,6 +9,7 @@ import { promises as fs } from "node:fs";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+import cookieParser from "cookie-parser";
 import { Server } from "socket.io";
 import * as pty from "node-pty";
 
@@ -18,6 +19,12 @@ import {
   connectDatabase,
   disconnectDatabase,
 } from "./lib/prisma.js";
+import {
+  authRouter,
+  readSessionCookie,
+  requireAuth,
+  resolveSession,
+} from "./routes/auth.js";
 
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.PORT ?? 3001);
@@ -32,8 +39,9 @@ await fs.mkdir(WORKSPACE_ROOT, { recursive: true });
 const app = express();
 
 app.use(helmet({ crossOriginEmbedderPolicy: false }));
-app.use(cors({ origin: WEB_ORIGIN }));
+app.use(cors({ origin: WEB_ORIGIN, credentials: true }));
 app.use(express.json({ limit: "1mb" }));
+app.use(cookieParser());
 
 function message(error: unknown) {
   return error instanceof Error
@@ -152,6 +160,15 @@ app.get("/api/health", async (_req, res) => {
     });
   }
 });
+
+// --------------------------------------------------
+// AUTHENTICATION
+// --------------------------------------------------
+
+// /api/health and /api/auth stay public. Everything mounted below this line
+// (workspace files, code execution, dev servers) requires a session.
+app.use("/api/auth", authRouter);
+app.use("/api", requireAuth);
 
 // --------------------------------------------------
 // WORKSPACE API
@@ -517,8 +534,30 @@ app.get("/api/dev-server/logs", (_req, res) => {
 const httpServer = createServer(app);
 
 const io = new Server(httpServer, {
-  cors: { origin: WEB_ORIGIN },
+  cors: { origin: WEB_ORIGIN, credentials: true },
   maxHttpBufferSize: 1e6,
+});
+
+// The terminal hands out an operating-system shell, so the session is checked
+// during the handshake: an unauthenticated client never reaches `connection`
+// and no pseudo-terminal is spawned for it.
+io.use(async (socket, next) => {
+  try {
+    const user = await resolveSession(
+      readSessionCookie(socket.handshake.headers.cookie)
+    );
+
+    if (!user) {
+      next(new Error("unauthorized"));
+      return;
+    }
+
+    socket.data.user = user;
+    next();
+  } catch (error) {
+    console.error("Terminal handshake failed:", error);
+    next(new Error("unauthorized"));
+  }
 });
 
 io.on("connection", (socket) => {
