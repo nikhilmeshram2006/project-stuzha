@@ -9,7 +9,7 @@ type RunResult = {
   timedOut: boolean;
 };
 
-export async function executeCode(language: Language, code: string): Promise<RunResult> {
+export async function executeCode(language: Language, code: string, workspaceRoot: string): Promise<RunResult> {
   const started = Date.now();
   const image = language === "javascript" ? "stuzha-javascript:latest" : "stuzha-python:latest";
   const command = language === "javascript"
@@ -29,6 +29,9 @@ export async function executeCode(language: Language, code: string): Promise<Run
       "--cap-drop", "ALL",
       "--security-opt", "no-new-privileges",
       "--user", "100:101",
+      // The signed-in account's own workspace is the only host path the
+      // container can see, and it is read-only.
+      "--mount", `type=bind,source=${workspaceRoot},target=/workspace,readonly`,
       image,
       ...command
     ];
