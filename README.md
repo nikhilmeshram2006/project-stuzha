@@ -1,8 +1,8 @@
 # Project Stuzha
 
 <p align="center">
-&#x20; <img src="[https://img.shields.io/badge/PROJECT-STUZHA-111111?style=for-the-badge&labelColor=000000](https://img.shields.io/badge/PROJECT-STUZHA-111111?style=for-the-badge\&labelColor=000000)" alt="Project Stuzha">
-&#x20; <img src="[https://img.shields.io/badge/STATUS-IN%20DEVELOPMENT-orange?style=for-the-badge](https://img.shields.io/badge/STATUS-IN%20DEVELOPMENT-orange?style=for-the-badge)" alt="In Development">
+&#x20; <img src="https://img.shields.io/badge/PROJECT-STUZHA-111111?style=for-the-badge&labelColor=000000" alt="Project Stuzha">
+&#x20; <img src="https://img.shields.io/badge/STATUS-IN%20DEVELOPMENT-orange?style=for-the-badge" alt="In Development">
 </p>
 
 <p align="center">
@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-&#x20; <a href="[https://github.com/nikhilmeshram2006/project-stuzha](https://github.com/nikhilmeshram2006/project-stuzha)">Repository</a>
+&#x20; <a href="https://github.com/nikhilmeshram2006/project-stuzha">Repository</a>
 &#x20; ·
 &#x20; <a href="#features">Features</a>
 &#x20; ·
