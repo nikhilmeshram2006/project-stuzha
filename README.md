@@ -1,222 +1,378 @@
 # Project Stuzha
 
-<<<<<<< HEAD
-A local-first browser IDE foundation with a permanently dark interface.
+<p align="center">
+&#x20; <img src="[https://img.shields.io/badge/PROJECT-STUZHA-111111?style=for-the-badge&labelColor=000000](https://img.shields.io/badge/PROJECT-STUZHA-111111?style=for-the-badge\&labelColor=000000)" alt="Project Stuzha">
+&#x20; <img src="[https://img.shields.io/badge/STATUS-IN%20DEVELOPMENT-orange?style=for-the-badge](https://img.shields.io/badge/STATUS-IN%20DEVELOPMENT-orange?style=for-the-badge)" alt="In Development">
+</p>
 
-## Included
+<p align="center">
+&#x20; <strong>A developer workspace without boundaries.</strong>
+&#x20; <br/>
+&#x20; A hybrid cloud IDE designed to bring coding, execution, AI assistance, collaboration and deployment into one unified development environment.
+</p>
 
-- React + Vite + TypeScript frontend
-- Express + TypeScript backend
-- Workspace file explorer (create, read, save, rename, delete)
-- Monaco editor with tabs and Ctrl+S
-- JavaScript and Python execution through isolated Docker containers
-- Local development server controls for Vite/React projects
-- Live Preview panel for static HTML files
-- Resizable Explorer, Terminal, Output, and Preview panels
-- xterm.js terminal connected to a local PowerShell session on Windows (or Bash on Linux/macOS)
-- Dark-only UI: there is no light theme or theme switcher
+<p align="center">
+&#x20; <a href="[https://github.com/nikhilmeshram2006/project-stuzha](https://github.com/nikhilmeshram2006/project-stuzha)">Repository</a>
+&#x20; ·
+&#x20; <a href="#features">Features</a>
+&#x20; ·
+&#x20; <a href="#architecture">Architecture</a>
+&#x20; ·
+&#x20; <a href="#getting-started">Getting Started</a>
+&#x20; ·
+&#x20; <a href="#roadmap">Roadmap</a>
+</p>
 
-## Requirements
+---
 
-- Node.js 20+ (Node 24 recommended)
-- pnpm 9+
-- Docker Desktop (required for isolated code execution)
-- Windows PowerShell on Windows; Bash on Linux/macOS
+## Overview
 
-## Start
+**Project Stuzha** is an ambitious hybrid cloud IDE project focused on creating a unified development environment accessible through a browser and, eventually, a desktop application.
 
-From the repository root:
+The goal is to provide developers with a workspace where they can write code, manage projects, execute programs, use integrated terminals, preview applications and work with AI coding assistants without constantly switching between tools.
 
-```powershell
-pnpm install
-pnpm dev
-```
+Stuzha is being developed with a local-first foundation and a long-term hybrid architecture, combining local development capabilities with cloud-based services.
 
-Open `http://localhost:5173`.
+> One workspace. Multiple languages. A complete development workflow.
 
-The API listens on `http://127.0.0.1:3001`.
+## Features
 
-Run frontend and backend in separate terminals if you prefer:
+### Currently implemented
 
-```powershell
-pnpm --filter @stuzha/server dev
-pnpm --filter @stuzha/web dev
-```
+| Feature                | Description                                       | Status      |
+| ---------------------- | ------------------------------------------------- | ----------- |
+| Dark IDE interface     | Minimal black and charcoal interface              | Implemented |
+| Code editor            | Monaco Editor integration                         | Implemented |
+| File explorer          | Create, read, save, rename and delete files       | Implemented |
+| Multiple tabs          | Work with multiple editor tabs                    | Implemented |
+| Integrated terminal    | Terminal powered by xterm.js and Socket.IO        | Implemented |
+| JavaScript execution   | Run JavaScript using Docker and Node.js           | Implemented |
+| Python execution       | Run Python using Docker                           | Implemented |
+| HTML preview           | Preview static HTML projects                      | Implemented |
+| Development server     | Start, stop and inspect development servers       | Implemented |
+| Resizable panels       | Flexible IDE workspace layout                     | Implemented |
+| PostgreSQL integration | Database connection through Prisma                | Implemented |
+| Database models        | Users, sessions, projects and project memberships | Implemented |
 
-## Build
+*Implemented features are part of the current codebase; individual workflows are still undergoing runtime testing.*
 
-```powershell
-pnpm build
-```
+### Planned features
 
-## Workspace
+- **Authentication:** Registration, login, secure sessions and account management.
+- **Cloud storage:** Save and synchronize projects across devices.
+- **Git integration:** Repository management and GitHub connectivity.
+- **AI coding assistant:** Code generation, explanations, debugging and refactoring.
+- **Multi-provider AI:** OpenAI, Anthropic, Google and local Ollama models.
+- **Database tools:** Database explorer and SQL query interface.
+- **Extensions marketplace:** Extend the IDE with developer tools and integrations.
+- **Real-time collaboration:** Shared workspaces and live code editing.
+- **Desktop application:** Native desktop experience using Tauri.
+- **Deployment platform:** Build, publish and host applications.
+- **Cloud execution:** Isolated, multi-user development environments.
 
-The default workspace is `apps/server/workspaces/default`. A starter `index.html` is included.
+## Technology Stack
 
-## Docker execution
+Project Stuzha uses a modern TypeScript-based development stack.
 
-Build the runtime images once:
+| Category                | Technology    |
+| ----------------------- | ------------- |
+| Frontend                | React         |
+| Build tool              | Vite          |
+| Language                | TypeScript    |
+| Code editor             | Monaco Editor |
+| Terminal                | xterm.js      |
+| Backend                 | Node.js       |
+| API framework           | Express       |
+| Real-time communication | Socket.IO     |
+| Database                | PostgreSQL    |
+| ORM                     | Prisma        |
+| Cache / queues          | Redis         |
+| Code execution          | Docker        |
+| JavaScript runtime      | Node.js 24    |
+| Python runtime          | Python 3.13   |
+| Package manager         | pnpm          |
 
-```powershell
-docker build -t stuzha-javascript:latest -f execution-engine/images/javascript/Dockerfile .
-docker build -t stuzha-python:latest -f execution-engine/images/python/Dockerfile .
-```
+### Planned infrastructure
 
-The backend exposes `POST /api/execute`. It accepts:
+| Component           | Planned technology           |
+| ------------------- | ---------------------------- |
+| Desktop application | Tauri                        |
+| AI integration      | Multi-provider AI gateway    |
+| Cloud storage       | S3-compatible object storage |
+| Collaboration       | WebSockets and CRDT          |
+| Deployment          | Docker-based infrastructure  |
 
-```json
-{ "language": "javascript", "code": "console.log('Hello Stuzha')" }
-```
+## Architecture
 
-or:
-
-```json
-{ "language": "python", "code": "print('Hello Stuzha')" }
-```
-
-Execution uses no network, read-only root filesystem, resource limits, dropped Linux capabilities, and a timeout. Docker daemon access is powerful: keep the API bound to loopback and never expose this development backend publicly.
-
-## Local development server
-
-The Dev Server panel starts a project's `npm run dev` script on a free loopback port. The selected project directory must be inside the configured workspace and contain a `package.json` with a `dev` script.
-
-## Security notes
-
-This is a local development foundation, not a production multi-user cloud IDE. The terminal runs with the permissions of the account running the backend. Do not expose the backend, terminal socket, or Docker daemon to the public internet. Before multi-user deployment, add authentication, per-user workspaces, quotas, audit logging, stronger sandboxing, and process isolation.
-
-## Main structure
-
-```text
-apps/
-  server/
-    src/index.ts
-    workspaces/default/
-  web/
-    src/App.tsx
-    src/App.css
-execution-engine/
-  images/javascript/Dockerfile
-  images/python/Dockerfile
-  workers/docker-runner.ts
-```
-=======
-**A Cross-Platform Development Environment**
-
-> 🚧 Project Stuzha is currently under active development. Features, architecture, and implementation are subject to change.
-
-Project Stuzha aims to provide a modern development environment accessible through both desktop applications and web browsers.
-....
-
-
-## Development Progress
-
-> Project Stuzha is currently under active development.
-> Follow the progress as we build towards the first public release.
-
-### Overall Progress
-
-![Progress](https://img.shields.io/badge/Development-65%25-yellow?style=for-the-badge)
-
-### Development Roadmap
-
-| Component | Status |
-|---|---|
-| React + Vite Frontend | ✅ Completed |
-| Monaco Code Editor | ✅ Completed |
-| File Explorer & Saving | ✅ Completed |
-| PowerShell Terminal | ✅ Completed |
-| Backend Server | ✅ Completed |
-| Backend Execution API | ✅ Completed |
-| Docker Integration | ✅ Completed |
-| JavaScript Execution | ✅ Completed |
-| Python Execution | ✅ Completed |
-| Language Selection | 🚧 In Progress |
-| Integration & Testing | ⏳ Pending |
-| Optimization | ⏳ Pending |
-| Public Release | ⏳ Pending |
-
-*Progress will be updated as development continues.*
-
-## Vision
-
-A unified coding environment featuring:
-
-- **Code Editor** — Monaco-powered editing experience.
-- **File Explorer** — Project and file management.
-- **Integrated Terminal** — Execute commands and programs.
-- **Code Execution** — Support for multiple programming languages.
-- **Live Preview** — Preview web projects directly.
-- **Git Integration** — Repository and version control management.
-- **Cross-Platform** — Windows, Linux, macOS and web browsers.
-
-## Planned Technology Stack
-
-| Component | Technology |
-|---|---|
-| Frontend | React, Vite, TypeScript |
-| Desktop | Electron |
-| Code Editor | Monaco Editor |
-| Backend | Node.js, Express |
-| Database | SQLite / PostgreSQL |
-| ORM | Prisma |
-| Real-time | Socket.IO |
-| Terminal | xterm.js |
-| Execution | Docker |
-
-## Monorepo Architecture
+Stuzha follows a modular monorepo structure.
 
 ```text
 project-stuzha/
 │
 ├── apps/
-│   ├── web/                 # Browser application
-│   ├── desktop/             # Electron desktop application
-│   └── server/              # Backend API
-│
-├── packages/
-│   ├── ui/                  # Shared UI components
-│   ├── editor/              # Monaco editor integration
-│   ├── terminal/            # Terminal components
-│   ├── shared/              # Shared types and utilities
-│   ├── api-client/          # API communication
-│   └── workspace/           # Workspace management
+│   ├── web/
+│   │   └── src/
+│   │       ├── App.tsx
+│   │       ├── App.css
+│   │       └── main.tsx
+│   │
+│   └── server/
+│       ├── src/
+│       │   ├── index.ts
+│       │   ├── lib/
+│       │   │   └── prisma.ts
+│       │   └── routes/
+│       │       └── auth.ts
+│       │
+│       ├── prisma/
+│       │   └── schema.prisma
+│       │
+│       └── workspaces/
 │
 ├── execution-engine/
-│   ├── workers/             # Code execution workers
-│   ├── dockerfiles/         # Runtime environments
-│   └── security/            # Execution security
+│   ├── images/
+│   │   ├── javascript/
+│   │   └── python/
+│   │
+│   └── workers/
+│       └── docker-runner.ts
 │
-├── infrastructure/
-│   ├── docker/
-│   └── database/
-│
-├── docs/
 ├── docker-compose.yml
+├── pnpm-workspace.yaml
 ├── package.json
+├── .gitignore
 └── README.md
 ```
 
-## How It Will Work
+The architecture is intended to evolve into independent modules for identity, projects, AI, execution, collaboration and deployment.
 
-**Desktop Mode**
-- Runs directly on the user's computer.
-- Uses local file storage and execution.
-- Supports isolated Docker environments.
+## Getting Started
 
-**Browser Mode**
-- Accessible through a web browser.
-- Uses backend services and remote workspaces.
-- Supports independent user environments.
+Follow these instructions to run the current development version locally.
 
-Both modes will share the same core interface and application packages.
+### Prerequisites
 
-## Project Goals
+Install the following tools:
 
-Build a fully functional, extensible and cross-platform development environment with a focus on performance, usability and secure code execution.
+- [Node.js 24](https://nodejs.org/)
+- [pnpm](https://pnpm.io/)
+- [Git](https://git-scm.com/)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/nikhilmeshram2006/project-stuzha.git
+cd project-stuzha
+```
+
+### 2. Install dependencies
+
+```bash
+pnpm install
+```
+
+### 3. Configure environment variables
+
+Create your environment file:
+
+```powershell
+Copy-Item .env.example .env
+Copy-Item .env.example apps/server/.env
+```
+
+Configure the local database connection and other environment variables in these files.
+
+Example development configuration:
+
+```env
+DATABASE_URL="postgresql://stuzha:stuzha_dev_password@localhost:5432/stuzha?schema=public"
+
+REDIS_URL="redis://localhost:6379"
+
+PORT=3001
+NODE_ENV=development
+
+SESSION_SECRET="replace-with-a-long-random-secret"
+FRONTEND_URL="http://localhost:5173"
+
+OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
+GOOGLE_AI_API_KEY=
+OLLAMA_BASE_URL="http://localhost:11434"
+```
+
+Never commit real credentials or API keys.
+
+### 4. Start infrastructure
+
+Make sure Docker Desktop is running.
+
+```bash
+docker compose up -d
+```
+
+This starts:
+
+- PostgreSQL
+- Redis
+
+Check their status:
+
+```bash
+docker compose ps
+```
+
+### 5. Initialize the database
+
+Validate the Prisma schema:
+
+```bash
+pnpm --filter @stuzha/server exec prisma validate --schema prisma/schema.prisma
+```
+
+Apply migrations:
+
+```bash
+pnpm --filter @stuzha/server exec prisma migrate dev --name init --schema prisma/schema.prisma
+```
+
+### 6. Build Docker execution images
+
+```bash
+docker build -t stuzha-javascript:latest -f execution-engine/images/javascript/Dockerfile .
+
+docker build -t stuzha-python:latest -f execution-engine/images/python/Dockerfile .
+```
+
+### 7. Start the backend
+
+Open a terminal:
+
+```bash
+pnpm --filter @stuzha/server dev
+```
+
+Backend address:
+
+```text
+http://127.0.0.1:3001
+```
+
+### 8. Start the frontend
+
+Open another terminal:
+
+```bash
+pnpm --filter @stuzha/web dev
+```
+
+Frontend address:
+
+```text
+http://localhost:5173
+```
+
+### 9. Verify the backend
+
+Open:
+
+```text
+http://127.0.0.1:3001/api/health
+```
+
+The health endpoint should report that the API and database are operational.
+
+## Development Commands
+
+| Command                            | Purpose                        |
+| ---------------------------------- | ------------------------------ |
+| `pnpm install`                     | Install workspace dependencies |
+| `pnpm build`                       | Build backend and frontend     |
+| `pnpm --filter @stuzha/server dev` | Start backend                  |
+| `pnpm --filter @stuzha/web dev`    | Start frontend                 |
+| `docker compose up -d`             | Start PostgreSQL and Redis     |
+| `docker compose down`              | Stop infrastructure            |
+| `docker compose ps`                | Check container status         |
+
+## Roadmap
+
+Project Stuzha is being developed incrementally.
+
+- [x] Monorepo foundation
+- [x] React, Vite and TypeScript frontend
+- [x] Express and TypeScript backend
+- [x] Monaco code editor
+- [x] Integrated terminal
+- [x] File management APIs
+- [x] Docker-based JavaScript execution
+- [x] Docker-based Python execution
+- [x] Static HTML preview
+- [x] Development server management
+- [x] PostgreSQL and Redis infrastructure
+- [x] Prisma database integration
+- [x] Initial user, session and project database models
+- [ ] Complete authentication and session testing
+- [ ] Authentication UI
+- [ ] Cloud project storage
+- [ ] Git and GitHub integration
+- [ ] Multi-provider AI gateway
+- [ ] AI coding assistant interface
+- [ ] Database management interface
+- [ ] Extensions system
+- [ ] Real-time collaboration
+- [ ] Desktop application
+- [ ] Application deployment and hosting
+- [ ] Multi-user cloud execution
+- [ ] Production security and scalability
+
+## Security
+
+Security is a core requirement for the long-term architecture.
+
+The current development version uses:
+
+- Docker-based execution environments.
+- Network isolation for code execution containers.
+- Execution resource limits.
+- Workspace path validation.
+- Environment-based configuration.
+- Local-only database and Redis port bindings.
+
+**Important:** The current application is a development build, not a production-ready public cloud IDE. The backend terminal currently runs with the permissions of the operating-system account. Do not expose it publicly. Multi-user authentication, authorization, isolation, CSRF protection and production deployment hardening must be completed before hosting untrusted users.
+
+## Project Philosophy
+
+Stuzha is being built around a few principles:
+
+- **Simplicity:** A clean, distraction-free development environment.
+- **Flexibility:** Support different programming languages and workflows.
+- **Accessibility:** Work from a browser, with a desktop experience planned.
+- **Extensibility:** Build a modular platform that can grow.
+- **Developer ownership:** Give developers control over their projects and tools.
+- **Hybrid architecture:** Combine local development with cloud capabilities.
+
+## Contributing
+
+Project Stuzha is currently under active development.
+
+Contributions, suggestions, bug reports and feature ideas are welcome. For major changes, open an issue first to discuss the proposed implementation.
+
+## Author
+
+**Nikhil Meshram**
+
+- GitHub: [@nikhilmeshram2006](https://github.com/nikhilmeshram2006)
+- Project: [Project Stuzha](https://github.com/nikhilmeshram2006/project-stuzha)
+
+## License
+
+A license has not yet been selected. Until one is added to the repository, all rights are reserved by the copyright holder.
 
 ---
 
-**Project Stuzha** — Built from the ground up.
-
-*This project is a work in progress. Stay tuned for updates.*
->>>>>>> 056d9839abef896531394dd6c6e3a02eb3045996
+<p align="center">
+&#x20; strong>Project Stuzha</strong>
+&#x20; <br/>
+&#x20; <sub>Building a better workspace for developers.</sub>
+</p>
