@@ -8,25 +8,18 @@ import {
   Activity, ChevronDown, ChevronRight, Code2, FilePlus2, Files, Folder,
   FolderPlus, GitBranch, Play, Plus, RefreshCw, Save, Settings2, Square,
   Terminal as TerminalIcon, Trash2, X, Eye, Server, PanelBottom, Command,
-  Pencil, Search, ExternalLink, Circle, CheckCircle2, AlertCircle
+  Pencil, Search, ExternalLink, Circle, CheckCircle2, AlertCircle, LogOut
 } from "lucide-react";
 import "@xterm/xterm/css/xterm.css";
+import Auth from "./Auth";
+import { API_ORIGIN, currentSession, logout, request, setUnauthorizedHandler } from "./auth";
+import type { AuthUser } from "./auth";
 
-const API = "http://127.0.0.1:3001/api";
 type NodeItem = { name: string; type: "file" | "directory"; path: string; children?: NodeItem[] };
 type FileItem = { name: string; content: string; language: string };
 type RunResult = { stdout: string; stderr: string; exitCode: number | null; duration: number; timedOut: boolean };
 type DevState = { status: string; projectPath: string; port: number; previewUrl: string; logs: string; startedAt: string | null; error: string };
 
-async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`${API}${endpoint}`, {
-    ...options,
-    headers: { ...(options?.body ? { "Content-Type": "application/json" } : {}), ...(options?.headers as Record<string, string> | undefined) }
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
-  return data as T;
-}
 function languageFor(path: string) {
   const ext = path.split(".").pop()?.toLowerCase();
   const map: Record<string, string> = {
@@ -75,6 +68,8 @@ export default function App() {
   const [previewError, setPreviewError] = useState("");
   const [sidebarMode, setSidebarMode] = useState("explorer");
   const [terminalStatus, setTerminalStatus] = useState("Connecting");
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const terminalRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<XTerm | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -82,6 +77,22 @@ export default function App() {
   const socketRef = useRef<ReturnType<typeof io> | null>(null);
   const dragRef = useRef<{ kind: string; start: number; size: number } | null>(null);
   const current = files[active];
+
+  const endSession = useCallback(() => {
+    setUser(null);
+    setTree([]); setFiles({}); setOpenFiles([]); setActive(""); setDirty([]); setExpanded([]);
+    setNotice("Signed out");
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    setUnauthorizedHandler(() => { if (alive) endSession(); });
+    currentSession()
+      .then(result => { if (alive) setUser(result.user); })
+      .catch(() => { /* no session yet: the sign-in screen handles it */ })
+      .finally(() => { if (alive) setAuthChecked(true); });
+    return () => { alive = false; setUnauthorizedHandler(null); };
+  }, [endSession]);
 
   const loadTree = useCallback(async (): Promise<NodeItem[]> => {
     const result = await request<{ files: NodeItem[] }>("/workspace/files");
@@ -141,6 +152,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!user) return;
     let alive = true;
     (async () => {
       try {
@@ -154,19 +166,23 @@ export default function App() {
       finally { if (alive) setLoading(false); }
     })();
     return () => { alive = false; };
-  }, [loadTree, openFile]);
+  }, [user, loadTree, openFile]);
 
   useEffect(() => {
-    const socket = io("http://127.0.0.1:3001", { transports: ["websocket"] });
+    if (!user) return;
+    const socket = io(API_ORIGIN, { transports: ["websocket"], withCredentials: true });
     socketRef.current = socket;
     socket.on("connect", () => setTerminalStatus("Connected"));
     socket.on("disconnect", () => setTerminalStatus("Disconnected"));
-    socket.on("connect_error", () => setTerminalStatus("Connection failed"));
+    socket.on("connect_error", (error: Error) => {
+      if (error.message === "unauthorized") { setTerminalStatus("Signed out"); endSession(); return; }
+      setTerminalStatus("Connection failed");
+    });
     socket.on("terminal:ready", () => xtermRef.current?.writeln("\r\nStuzha terminal ready.\r\n"));
     socket.on("terminal:data", (data: string) => xtermRef.current?.write(data));
     socket.on("terminal:error", (data: { message?: string }) => xtermRef.current?.writeln(`\r\n${data.message ?? "Terminal error"}\r\n`));
     return () => { socket.disconnect(); socketRef.current = null; };
-  }, []);
+  }, [user, endSession]);
 
   useEffect(() => {
     const host = terminalRef.current;
@@ -214,10 +230,11 @@ export default function App() {
   }, [saveFile]);
 
   useEffect(() => {
+    if (!user) return;
     const id = window.setInterval(() => void refreshDevStatus(), 2500);
     void refreshDevStatus();
     return () => window.clearInterval(id);
-  }, [refreshDevStatus]);
+  }, [user, refreshDevStatus]);
 
   useEffect(() => {
     const move = (event: PointerEvent) => {
@@ -310,6 +327,11 @@ export default function App() {
     finally { setDevBusy(false); }
   }
 
+  async function signOut() {
+    try { await logout(); } catch { /* the cookie may already be gone */ }
+    endSession();
+  }
+
   function renderNodes(nodes: NodeItem[], depth = 0): ReactNode {
     return nodes.map(node => (
       <div key={node.path}>
@@ -340,12 +362,17 @@ export default function App() {
   const statusIcon = devState.status === "running" ? <CheckCircle2 size={13}/> : devState.status === "error" ? <AlertCircle size={13}/> : <Circle size={13}/>;
   const flatFiles = useMemo(() => tree.flatMap(function flatten(n): NodeItem[] { return [n, ...(n.children ?? []).flatMap(flatten)]; }), [tree]);
 
+  if (!authChecked) return <div className="auth-shell"><span className="auth-boot">Checking session…</span></div>;
+  if (!user) return <Auth onAuthenticated={setUser} />;
+
   return (
     <div className="ide-shell">
       <header className="topbar">
         <div className="brand"><div className="brand-mark"><Command size={18}/></div><span className="brand-name">stuzha</span><span className="brand-label">IDE</span></div>
         <div className="topbar-center"><span className="workspace-label">workspace / default</span><span className="connection-dot"/> <span className="connection-text">LOCAL</span></div>
         <div className="topbar-actions">
+          <span className="account-chip" title={user.email}>{user.name}</span>
+          <button className="icon-btn" title="Sign out" onClick={() => void signOut()}><LogOut size={15}/></button>
           <button className="icon-btn" title="Refresh files" onClick={() => void refreshTree()}><RefreshCw size={15}/></button>
           <button className="icon-btn" title="Save (Ctrl+S)" onClick={() => void saveFile()} disabled={!current || saving}><Save size={15}/></button>
           <button className="icon-btn" title="Toggle terminal" onClick={() => setTerminalOpen(v => !v)}><PanelBottom size={16}/></button>
