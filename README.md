@@ -55,6 +55,7 @@ Stuzha is being developed with a local-first foundation and a long-term hybrid a
 | Database models        | Users, sessions, projects and project memberships | Implemented |
 | Authentication         | Register, sign in and sign out with bcrypt hashes | Implemented |
 | Session-gated API      | Workspace, execution and terminal need a session  | Implemented |
+| Per-account workspaces | Every account resolves files under its own root   | Implemented |
 
 *Implemented features are part of the current codebase; individual workflows are still undergoing runtime testing.*
 
@@ -124,7 +125,8 @@ project-stuzha/
 │       ├── src/
 │       │   ├── index.ts
 │       │   ├── lib/
-│       │   │   └── prisma.ts
+│       │   │   ├── prisma.ts
+│       │   │   └── workspace.ts
 │       │   └── routes/
 │       │       └── auth.ts
 │       │
@@ -133,6 +135,8 @@ project-stuzha/
 │       │   └── migrations/
 │       │
 │       └── workspaces/
+│           └── users/
+│               └── <user id>/
 │
 ├── execution-engine/
 │   ├── images/
@@ -200,6 +204,8 @@ NODE_ENV=development
 
 FRONTEND_URL="http://localhost:5173"
 
+STUZHA_WORKSPACES="workspaces/users"
+
 OPENAI_API_KEY=
 ANTHROPIC_API_KEY=
 GOOGLE_AI_API_KEY=
@@ -207,6 +213,14 @@ OLLAMA_BASE_URL="http://localhost:11434"
 ```
 
 Never commit real credentials or API keys.
+
+`STUZHA_WORKSPACES` is the base directory for account workspaces. Each account gets one directory inside it, named after its user id, created when the account registers. Point it at a mounted volume to keep workspaces off the application disk.
+
+Workspaces written before per-account separation live in the old shared root (`STUZHA_WORKSPACE`, `apps/server/workspaces/default` by default). Nothing reads that directory any more, so its files are not deleted but they are also not visible to any account. The server prints a warning at startup if it still holds anything. To keep using them, copy them into an account directory, for example:
+
+```bash
+cp -r apps/server/workspaces/default/. apps/server/workspaces/users/<user id>/
+```
 
 ### 4. Start infrastructure
 
@@ -322,6 +336,7 @@ Project Stuzha is being developed incrementally.
 - [x] Initial user, session and project database models
 - [x] Authentication API with bcrypt password hashing
 - [x] Session-gated workspace API, execution endpoint and terminal
+- [x] Per-account workspace directories
 - [x] Authentication UI
 - [ ] Authentication runtime testing against a live database
 - [ ] Email verification and password reset
@@ -347,20 +362,36 @@ The current development version uses:
 - Database-backed sessions; only a SHA-256 hash of the session token is stored.
 - An `httpOnly`, `SameSite=Lax` session cookie.
 - Session checks on the workspace API, the execution endpoint, the development-server controls and the Socket.IO terminal handshake.
-- Docker-based execution environments.
+- One workspace directory per account, derived from the session user id and created when the account registers.
+- Per-account resolution on every path-taking surface: the file API and file tree, editor load and save, rename and delete, the static HTML preview, the development-server controls, the execution mount and the terminal working directory.
+- Workspace path validation against the account's own root, with the same traversal and symbolic-link rejection as before.
+- Docker-based execution environments that mount only the requesting account's root.
 - Network isolation for code execution containers.
 - Execution resource limits.
-- Workspace path validation.
 - Environment-based configuration.
 - Local-only database and Redis port bindings.
 
 **Important:** This is still a development build, not a production-ready public cloud IDE.
 
-- The server is single-tenant. Every signed-in account shares one workspace directory and one operating-system account, and the terminal runs with that account's permissions. Authentication decides who may open a terminal; it does not isolate one account's files from another's.
+### Workspace separation, not host isolation
+
+Each account now sees its own files through the application and nothing else. What that covers:
+
+- Every workspace request resolves under `<STUZHA_WORKSPACES>/<user id>`. A path outside that root is rejected before it reaches the filesystem.
+- The development-server controls are per account: a session starts, reads the logs of, and stops only its own server.
+- Code execution containers receive only the requesting account's root, mounted read-only at `/workspace`, with the same network isolation, container user, dropped capabilities and resource limits as before.
+- The static HTML preview loads its file through the workspace API, so it shows only the signed-in account's files.
+
+What it does not cover:
+
+- **One operating-system account.** The API server, the development servers it spawns and the terminal all run as the user that started the server. The terminal starts inside the account's own directory, but the shell can change directory and read anything that operating-system user can read, including other accounts' workspace directories. Files are separated by the application, not by the kernel.
+- Anyone with access to the machine, or to a copy of the workspace directory, can read every account's files.
+- There is no per-account disk quota, so one account can fill the volume.
+- Projects have no API yet. `Project.ownerId` already ties a project to one user and `ProjectMember` carries a role, but nothing reads either table, so there is no project surface to isolate today.
 - There is no CSRF token, no rate limiting or login lockout, no email verification and no password reset.
 - The server speaks plain HTTP. Run it locally and keep the port off the internet.
 
-Multi-user isolation, CSRF protection, rate limiting and deployment hardening must be completed before hosting untrusted users.
+Real isolation means each account's processes run under their own container or operating-system user; that is not part of this change. CSRF protection, rate limiting and deployment hardening must also be completed before hosting untrusted users.
 
 ## Project Philosophy
 

@@ -25,16 +25,51 @@ import {
   requireAuth,
   resolveSession,
 } from "./routes/auth.js";
+import type { PublicUser } from "./routes/auth.js";
+import {
+  LEGACY_WORKSPACE_ROOT,
+  WORKSPACE_BASE,
+  ensureWorkspaceRoot,
+} from "./lib/workspace.js";
 
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.PORT ?? 3001);
 const WEB_ORIGIN = process.env.FRONTEND_URL ?? "http://localhost:5173";
 
-const WORKSPACE_ROOT = path.resolve(
-  process.env.STUZHA_WORKSPACE ?? "workspaces/default"
-);
+// Each account owns one directory under this base. There is no shared root any
+// more: every path-taking surface below resolves from the signed-in user.
+await fs.mkdir(WORKSPACE_BASE, { recursive: true });
 
-await fs.mkdir(WORKSPACE_ROOT, { recursive: true });
+// Files written before this change live in the old shared root, which nothing
+// reads now. Report them once instead of leaving them silently stranded.
+const legacyEntries = await fs
+  .readdir(LEGACY_WORKSPACE_ROOT)
+  .catch(() => [] as string[]);
+
+if (legacyEntries.length > 0) {
+  console.warn(
+    `Legacy shared workspace at ${LEGACY_WORKSPACE_ROOT} still holds ` +
+      `${legacyEntries.length} entries. No account can see them. Move them ` +
+      `into ${WORKSPACE_BASE}/<user id> to keep using them.`
+  );
+}
+
+/**
+ * The workspace root of the signed-in user, created on demand so an account
+ * that predates isolation still gets one.
+ */
+async function userWorkspace(user: PublicUser | undefined): Promise<string> {
+  if (!user) {
+    throw new Error("Authentication required.");
+  }
+
+  return ensureWorkspaceRoot(user.id);
+}
+
+// requireAuth runs before every route that calls this, so a user is present.
+function requestWorkspace(req: { user?: PublicUser }): Promise<string> {
+  return userWorkspace(req.user);
+}
 
 const app = express();
 
@@ -53,7 +88,7 @@ function message(error: unknown) {
 // WORKSPACE FILE MANAGEMENT
 // --------------------------------------------------
 
-function safePath(relativePath: unknown): string {
+function safePath(root: string, relativePath: unknown): string {
   if (typeof relativePath !== "string") {
     throw new Error("A file path is required.");
   }
@@ -68,11 +103,11 @@ function safePath(relativePath: unknown): string {
     throw new Error("Invalid workspace path.");
   }
 
-  const resolved = path.resolve(WORKSPACE_ROOT, normalized || ".");
+  const resolved = path.resolve(root, normalized || ".");
 
   if (
-    resolved !== WORKSPACE_ROOT &&
-    !resolved.startsWith(WORKSPACE_ROOT + path.sep)
+    resolved !== root &&
+    !resolved.startsWith(root + path.sep)
   ) {
     throw new Error("Path is outside the workspace.");
   }
@@ -80,9 +115,9 @@ function safePath(relativePath: unknown): string {
   return resolved;
 }
 
-async function rejectSymlinkPath(target: string) {
-  let current = WORKSPACE_ROOT;
-  const relative = path.relative(WORKSPACE_ROOT, target);
+async function rejectSymlinkPath(root: string, target: string) {
+  let current = root;
+  const relative = path.relative(root, target);
 
   for (const part of relative.split(path.sep).filter(Boolean)) {
     current = path.join(current, part);
@@ -101,10 +136,10 @@ async function rejectSymlinkPath(target: string) {
   }
 }
 
-async function listDirectory(relativePath = ""): Promise<any[]> {
-  const directory = safePath(relativePath);
+async function listDirectory(root: string, relativePath = ""): Promise<any[]> {
+  const directory = safePath(root, relativePath);
 
-  await rejectSymlinkPath(directory);
+  await rejectSymlinkPath(root, directory);
 
   const entries = await fs.readdir(directory, { withFileTypes: true });
 
@@ -114,7 +149,7 @@ async function listDirectory(relativePath = ""): Promise<any[]> {
       .map(async (entry) => {
         const full = path.join(directory, entry.name);
         const rel = path
-          .relative(WORKSPACE_ROOT, full)
+          .relative(root, full)
           .split(path.sep)
           .join("/");
 
@@ -176,8 +211,10 @@ app.use("/api", requireAuth);
 
 app.get("/api/workspace/files", async (req, res) => {
   try {
+    const root = await requestWorkspace(req);
+
     res.json({
-      files: await listDirectory(String(req.query.path ?? "")),
+      files: await listDirectory(root, String(req.query.path ?? "")),
     });
   } catch (error) {
     res.status(400).json({ error: message(error) });
@@ -186,9 +223,10 @@ app.get("/api/workspace/files", async (req, res) => {
 
 app.get("/api/workspace/file", async (req, res) => {
   try {
-    const target = safePath(req.query.path);
+    const root = await requestWorkspace(req);
+    const target = safePath(root, req.query.path);
 
-    await rejectSymlinkPath(target);
+    await rejectSymlinkPath(root, target);
 
     const stat = await fs.stat(target);
 
@@ -207,9 +245,10 @@ app.get("/api/workspace/file", async (req, res) => {
 
 app.put("/api/workspace/file", async (req, res) => {
   try {
-    const target = safePath(req.body.path);
+    const root = await requestWorkspace(req);
+    const target = safePath(root, req.body.path);
 
-    await rejectSymlinkPath(target);
+    await rejectSymlinkPath(root, target);
 
     if (
       typeof req.body.content !== "string" ||
@@ -229,9 +268,10 @@ app.put("/api/workspace/file", async (req, res) => {
 
 app.post("/api/workspace/directory", async (req, res) => {
   try {
-    const target = safePath(req.body.path);
+    const root = await requestWorkspace(req);
+    const target = safePath(root, req.body.path);
 
-    await rejectSymlinkPath(target);
+    await rejectSymlinkPath(root, target);
     await fs.mkdir(target, { recursive: true });
 
     res.json({ ok: true });
@@ -242,11 +282,12 @@ app.post("/api/workspace/directory", async (req, res) => {
 
 app.post("/api/workspace/rename", async (req, res) => {
   try {
-    const from = safePath(req.body.oldPath);
-    const to = safePath(req.body.newPath);
+    const root = await requestWorkspace(req);
+    const from = safePath(root, req.body.oldPath);
+    const to = safePath(root, req.body.newPath);
 
-    await rejectSymlinkPath(from);
-    await rejectSymlinkPath(to);
+    await rejectSymlinkPath(root, from);
+    await rejectSymlinkPath(root, to);
 
     await fs.mkdir(path.dirname(to), { recursive: true });
     await fs.rename(from, to);
@@ -259,13 +300,14 @@ app.post("/api/workspace/rename", async (req, res) => {
 
 app.delete("/api/workspace", async (req, res) => {
   try {
-    const target = safePath(req.body.path);
+    const root = await requestWorkspace(req);
+    const target = safePath(root, req.body.path);
 
-    if (target === WORKSPACE_ROOT) {
+    if (target === root) {
       throw new Error("Cannot delete the workspace root.");
     }
 
-    await rejectSymlinkPath(target);
+    await rejectSymlinkPath(root, target);
     await fs.rm(target, { recursive: true, force: false });
 
     res.json({ ok: true });
@@ -299,7 +341,12 @@ app.post("/api/execute", async (req, res) => {
       return;
     }
 
-    const result = await executeCode(language, code);
+    // Only this account's root is mounted into the container.
+    const result = await executeCode(
+      language,
+      code,
+      await requestWorkspace(req)
+    );
 
     res.json(result);
   } catch (error) {
@@ -321,24 +368,45 @@ type DevState = {
   error: string;
 };
 
-let devProcess: ChildProcess | null = null;
-
-let devState: DevState = {
-  status: "stopped",
-  projectPath: "",
-  port: 0,
-  previewUrl: "",
-  logs: "",
-  startedAt: null,
-  error: "",
+type DevSession = {
+  process: ChildProcess | null;
+  state: DevState;
 };
 
-function appendLog(chunk: unknown) {
-  devState.logs = (devState.logs + String(chunk)).slice(-60_000);
+function emptyDevState(): DevState {
+  return {
+    status: "stopped",
+    projectPath: "",
+    port: 0,
+    previewUrl: "",
+    logs: "",
+    startedAt: null,
+    error: "",
+  };
 }
 
-function getProjectDirectory(relativePath: unknown) {
-  return safePath(relativePath ?? "");
+// One development server per account. A single shared one would let any
+// signed-in user read another account's logs, stop its server, or be blocked
+// by it.
+const devSessions = new Map<string, DevSession>();
+
+function devSessionFor(userId: string): DevSession {
+  let session = devSessions.get(userId);
+
+  if (!session) {
+    session = { process: null, state: emptyDevState() };
+    devSessions.set(userId, session);
+  }
+
+  return session;
+}
+
+function appendLog(session: DevSession, chunk: unknown) {
+  session.state.logs = (session.state.logs + String(chunk)).slice(-60_000);
+}
+
+function getProjectDirectory(root: string, relativePath: unknown) {
+  return safePath(root, relativePath ?? "");
 }
 
 function availablePort(): Promise<number> {
@@ -360,13 +428,13 @@ function availablePort(): Promise<number> {
   });
 }
 
-function stopManagedProcess(): Promise<void> {
+function stopManagedProcess(session: DevSession): Promise<void> {
   return new Promise((resolve) => {
-    if (!devProcess || devProcess.exitCode !== null) {
-      devProcess = null;
+    if (!session.process || session.process.exitCode !== null) {
+      session.process = null;
 
-      devState = {
-        ...devState,
+      session.state = {
+        ...session.state,
         status: "stopped",
         port: 0,
         previewUrl: "",
@@ -377,17 +445,17 @@ function stopManagedProcess(): Promise<void> {
       return;
     }
 
-    const child = devProcess;
+    const child = session.process;
 
-    devState.status = "stopping";
+    session.state.status = "stopping";
 
     const finish = () => {
-      if (devProcess === child) {
-        devProcess = null;
+      if (session.process === child) {
+        session.process = null;
       }
 
-      devState = {
-        ...devState,
+      session.state = {
+        ...session.state,
         status: "stopped",
         port: 0,
         previewUrl: "",
@@ -411,7 +479,7 @@ function stopManagedProcess(): Promise<void> {
       child.kill("SIGTERM");
 
       setTimeout(() => {
-        if (devProcess === child) {
+        if (session.process === child) {
           child.kill("SIGKILL");
         }
       }, 1500).unref();
@@ -423,18 +491,21 @@ function stopManagedProcess(): Promise<void> {
 
 app.post("/api/dev-server/start", async (req, res) => {
   try {
-    if (devProcess && devProcess.exitCode === null) {
+    const root = await requestWorkspace(req);
+    const session = devSessionFor(req.user!.id);
+
+    if (session.process && session.process.exitCode === null) {
       res.status(409).json({
-        ...devState,
+        ...session.state,
         error: "A development server is already running.",
       });
 
       return;
     }
 
-    const project = getProjectDirectory(req.body?.path ?? "");
+    const project = getProjectDirectory(root, req.body?.path ?? "");
 
-    await rejectSymlinkPath(project);
+    await rejectSymlinkPath(root, project);
 
     const stat = await fs.stat(project);
 
@@ -451,10 +522,10 @@ app.post("/api/dev-server/start", async (req, res) => {
 
     const port = await availablePort();
 
-    devState = {
+    session.state = {
       status: "starting",
       projectPath: path
-        .relative(WORKSPACE_ROOT, project)
+        .relative(root, project)
         .split(path.sep)
         .join("/"),
       port,
@@ -482,49 +553,51 @@ app.post("/api/dev-server/start", async (req, res) => {
       windowsHide: true,
     });
 
-    devProcess = child;
+    session.process = child;
 
-    child.stdout?.on("data", appendLog);
-    child.stderr?.on("data", appendLog);
+    child.stdout?.on("data", (chunk) => appendLog(session, chunk));
+    child.stderr?.on("data", (chunk) => appendLog(session, chunk));
 
     child.once("error", (error) => {
-      devState.status = "error";
-      devState.error = error.message;
+      session.state.status = "error";
+      session.state.error = error.message;
 
-      appendLog(`\n[spawn error] ${error.message}\n`);
+      appendLog(session, `\n[spawn error] ${error.message}\n`);
     });
 
     child.once("exit", (code) => {
-      appendLog(`\n[dev server exited: ${code}]\n`);
+      appendLog(session, `\n[dev server exited: ${code}]\n`);
 
-      if (devProcess === child) {
-        devProcess = null;
-        devState.status = code === 0 ? "stopped" : "error";
+      if (session.process === child) {
+        session.process = null;
+        session.state.status = code === 0 ? "stopped" : "error";
 
         if (code !== 0) {
-          devState.error = `Development server exited with code ${code}.`;
+          session.state.error = `Development server exited with code ${code}.`;
         }
       }
     });
 
-    res.json({ ok: true, ...devState });
+    res.json({ ok: true, ...session.state });
   } catch (error) {
     res.status(400).json({ error: message(error) });
   }
 });
 
-app.post("/api/dev-server/stop", async (_req, res) => {
-  await stopManagedProcess();
+app.post("/api/dev-server/stop", async (req, res) => {
+  const session = devSessionFor(req.user!.id);
 
-  res.json({ ok: true, ...devState });
+  await stopManagedProcess(session);
+
+  res.json({ ok: true, ...session.state });
 });
 
-app.get("/api/dev-server/status", (_req, res) => {
-  res.json(devState);
+app.get("/api/dev-server/status", (req, res) => {
+  res.json(devSessionFor(req.user!.id).state);
 });
 
-app.get("/api/dev-server/logs", (_req, res) => {
-  res.json({ logs: devState.logs });
+app.get("/api/dev-server/logs", (req, res) => {
+  res.json({ logs: devSessionFor(req.user!.id).state.logs });
 });
 
 // --------------------------------------------------
@@ -560,10 +633,14 @@ io.use(async (socket, next) => {
   }
 });
 
-io.on("connection", (socket) => {
+io.on("connection", async (socket) => {
   let terminal: pty.IPty | null = null;
 
   try {
+    // The shell starts inside the account's own root. It still runs as the
+    // server's operating-system account, so this is not a hard boundary.
+    const cwd = await userWorkspace(socket.data.user);
+
     const shell =
       process.platform === "win32"
         ? "powershell.exe"
@@ -576,7 +653,7 @@ io.on("connection", (socket) => {
         name: "xterm-256color",
         cols: 100,
         rows: 30,
-        cwd: WORKSPACE_ROOT,
+        cwd,
         env: process.env as Record<string, string>,
       }
     );
@@ -616,7 +693,7 @@ await connectDatabase();
 
 const httpListener = httpServer.listen(PORT, HOST, () => {
   console.log(`Stuzha API listening at http://${HOST}:${PORT}`);
-  console.log(`Workspace: ${WORKSPACE_ROOT}`);
+  console.log(`Workspaces: ${WORKSPACE_BASE} (one directory per account)`);
   console.log("Database: connected");
 });
 
@@ -630,7 +707,9 @@ async function shutdown(signal: string) {
   console.log(`\n${signal} received. Shutting down Stuzha...`);
 
   try {
-    await stopManagedProcess();
+    for (const session of devSessions.values()) {
+      await stopManagedProcess(session);
+    }
 
     io.close();
 

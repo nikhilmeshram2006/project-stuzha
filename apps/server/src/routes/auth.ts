@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 
 import { prisma } from "../lib/prisma.js";
+import { ensureWorkspaceRoot } from "../lib/workspace.js";
 
 export const SESSION_COOKIE = "stuzha_session";
 
@@ -203,6 +204,10 @@ authRouter.post("/register", async (req, res) => {
       data: { name: parsed.data.name, email, passwordHash },
       select: { id: true, name: true, email: true },
     });
+
+    // Every account gets its own workspace directory, so this is the moment it
+    // starts existing. Nothing is shared with another account.
+    await ensureWorkspaceRoot(user.id);
 
     const token = await createSession(user.id);
 
