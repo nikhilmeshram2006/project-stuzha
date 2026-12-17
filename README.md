@@ -372,7 +372,7 @@ A license has not yet been selected. Until one is added to the repository, all r
 ---
 
 <p align="center">
-&#x20; strong>Project Stuzha</strong>
+&#x20; <strong>Project Stuzha</strong>
 &#x20; <br/>
 &#x20; <sub>Building a better workspace for developers.</sub>
 </p>
