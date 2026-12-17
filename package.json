@@ -1,0 +1,11 @@
+{
+  "name": "project-stuzha",
+  "private": true,
+  "version": "1.0.0",
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @stuzha/server --filter @stuzha/web dev",
+    "build": "pnpm --filter @stuzha/server build && pnpm --filter @stuzha/web build",
+    "lint": "pnpm --filter @stuzha/web lint"
+  }
+}

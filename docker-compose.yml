@@ -1,0 +1,38 @@
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: stuzha-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: stuzha
+      POSTGRES_PASSWORD: stuzha_dev_password
+      POSTGRES_DB: stuzha
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - stuzha-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stuzha -d stuzha"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: stuzha-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - stuzha-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  stuzha-postgres-data:
+  stuzha-redis-data:
