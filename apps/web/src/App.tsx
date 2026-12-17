@@ -78,6 +78,8 @@ export default function App() {
   const terminalRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<XTerm | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
+  const terminalInputRef = useRef<{ dispose: () => void } | null>(null);
+  const socketRef = useRef<ReturnType<typeof io> | null>(null);
   const dragRef = useRef<{ kind: string; start: number; size: number } | null>(null);
   const current = files[active];
 
@@ -156,15 +158,20 @@ export default function App() {
 
   useEffect(() => {
     const socket = io("http://127.0.0.1:3001", { transports: ["websocket"] });
+    socketRef.current = socket;
     socket.on("connect", () => setTerminalStatus("Connected"));
     socket.on("disconnect", () => setTerminalStatus("Disconnected"));
     socket.on("connect_error", () => setTerminalStatus("Connection failed"));
     socket.on("terminal:ready", () => xtermRef.current?.writeln("\r\nStuzha terminal ready.\r\n"));
     socket.on("terminal:data", (data: string) => xtermRef.current?.write(data));
     socket.on("terminal:error", (data: { message?: string }) => xtermRef.current?.writeln(`\r\n${data.message ?? "Terminal error"}\r\n`));
-    const onInput = (data: string) => socket.emit("terminal:input", data);
-    let inputDisposable: { dispose: () => void } | undefined;
-    if (terminalRef.current && !xtermRef.current) {
+    return () => { socket.disconnect(); socketRef.current = null; };
+  }, []);
+
+  useEffect(() => {
+    const host = terminalRef.current;
+    if (!host) return;
+    if (!xtermRef.current) {
       const term = new XTerm({
         cursorBlink: true, convertEol: true, fontSize: 12,
         fontFamily: 'Consolas, "Cascadia Code", monospace',
@@ -172,18 +179,28 @@ export default function App() {
       });
       const fit = new FitAddon();
       term.loadAddon(fit);
-      term.open(terminalRef.current);
       xtermRef.current = term;
       fitRef.current = fit;
-      inputDisposable = term.onData(onInput);
-      const resize = () => { try { fit.fit(); socket.emit("terminal:resize", { cols: term.cols, rows: term.rows }); } catch {} };
-      const observer = new ResizeObserver(resize);
-      observer.observe(terminalRef.current);
-      requestAnimationFrame(resize);
-      return () => { observer.disconnect(); inputDisposable?.dispose(); socket.disconnect(); term.dispose(); xtermRef.current = null; fitRef.current = null; };
     }
-    return () => { socket.disconnect(); };
-  }, []);
+    const term = xtermRef.current;
+    const fit = fitRef.current;
+    if (!term || !fit) return;
+    term.open(host);
+    const resize = () => { try { fit.fit(); socketRef.current?.emit("terminal:resize", { cols: term.cols, rows: term.rows }); } catch { /* host may already be detached */ } };
+    terminalInputRef.current = term.onData((data: string) => socketRef.current?.emit("terminal:input", data));
+    const observer = new ResizeObserver(resize);
+    observer.observe(host);
+    const frame = requestAnimationFrame(resize);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      terminalInputRef.current?.dispose();
+      terminalInputRef.current = null;
+      term.dispose();
+      xtermRef.current = null;
+      fitRef.current = null;
+    };
+  }, [terminalOpen, bottomTab]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
