@@ -11,7 +11,6 @@ import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import { Server } from "socket.io";
-import * as pty from "node-pty";
 
 import { executeCode } from "../../../execution-engine/workers/docker-runner.js";
 import {
@@ -31,6 +30,11 @@ import {
   WORKSPACE_BASE,
   ensureWorkspaceRoot,
 } from "./lib/workspace.js";
+import {
+  createTerminal,
+  shutdownTerminals,
+  type TerminalHandle,
+} from "./lib/terminal-container.js";
 
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.PORT ?? 3001);
@@ -634,44 +638,38 @@ io.use(async (socket, next) => {
 });
 
 io.on("connection", async (socket) => {
-  let terminal: pty.IPty | null = null;
+  let terminal: TerminalHandle | null = null;
 
   try {
-    // The shell starts inside the account's own root. It still runs as the
-    // server's operating-system account, so this is not a hard boundary.
-    const cwd = await userWorkspace(socket.data.user);
+    // The shell runs in this account's own container, which has only this
+    // account's workspace directory mounted. Leaving the working directory
+    // reaches nothing else: no other account's files are in the container at
+    // all. Docker is required; there is no host-shell fallback.
+    const root = await userWorkspace(socket.data.user);
 
-    const shell =
-      process.platform === "win32"
-        ? "powershell.exe"
-        : process.env.SHELL || "bash";
+    terminal = await createTerminal(socket.data.user!.id, root, {
+      cols: 100,
+      rows: 30,
+    });
 
-    terminal = pty.spawn(
-      shell,
-      process.platform === "win32" ? ["-NoLogo"] : [],
-      {
-        name: "xterm-256color",
-        cols: 100,
-        rows: 30,
-        cwd,
-        env: process.env as Record<string, string>,
-      }
-    );
+    terminal.pty.onData((data) => socket.emit("terminal:data", data));
 
-    terminal.onData((data) => socket.emit("terminal:data", data));
-
-    terminal.onExit(({ exitCode }) =>
+    terminal.pty.onExit(({ exitCode }) =>
       socket.emit("terminal:exit", { exitCode })
     );
 
     socket.emit("terminal:ready");
   } catch (error) {
+    // Reported to the client and logged: a terminal that cannot be isolated
+    // must be visibly unavailable, not silently downgraded.
+    console.error("Terminal unavailable:", message(error));
+
     socket.emit("terminal:error", { message: message(error) });
   }
 
   socket.on("terminal:input", (data: string) => {
     if (typeof data === "string" && data.length < 10_000) {
-      terminal?.write(data);
+      terminal?.pty.write(data);
     }
   });
 
@@ -679,10 +677,13 @@ io.on("connection", async (socket) => {
     const cols = Math.max(20, Math.min(300, Number(size?.cols) || 100));
     const rows = Math.max(5, Math.min(100, Number(size?.rows) || 30));
 
-    terminal?.resize(cols, rows);
+    terminal?.pty.resize(cols, rows);
   });
 
-  socket.on("disconnect", () => terminal?.kill());
+  socket.on("disconnect", () => {
+    terminal?.pty.kill();
+    terminal?.release();
+  });
 });
 
 // --------------------------------------------------
@@ -710,6 +711,10 @@ async function shutdown(signal: string) {
     for (const session of devSessions.values()) {
       await stopManagedProcess(session);
     }
+
+    // Terminal containers are named per account, so leaving one behind would
+    // be picked up again on the next start; removing them keeps shutdown clean.
+    await shutdownTerminals();
 
     io.close();
 
