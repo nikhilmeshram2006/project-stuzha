@@ -6,449 +6,181 @@
 </p>
 
 <p align="center">
-&#x20; <strong>A developer workspace without boundaries.</strong>
+&#x20; <strong>A browser IDE with a code editor, file explorer, terminal and git source control.</strong>
 &#x20; <br/>
-&#x20; A hybrid cloud IDE designed to bring coding, execution, AI assistance, collaboration and deployment into one unified development environment.
-</p>
-
-<p align="center">
-&#x20; <a href="https://github.com/nikhilmeshram2006/project-stuzha">Repository</a>
-&#x20; ·
-&#x20; <a href="#features">Features</a>
-&#x20; ·
-&#x20; <a href="#architecture">Architecture</a>
-&#x20; ·
-&#x20; <a href="#getting-started">Getting Started</a>
-&#x20; ·
-&#x20; <a href="#roadmap">Roadmap</a>
+&#x20; Every account gets its own workspace, its own execution containers and its own terminal container.
 </p>
 
 ---
 
 ## Overview
 
-**Project Stuzha** is an ambitious hybrid cloud IDE project focused on creating a unified development environment accessible through a browser and, eventually, a desktop application.
+Stuzha is a TypeScript monorepo for a browser-based development environment: a Monaco editor, file explorer, xterm terminal, Docker-based code execution and a git source control panel, all behind a sign-in.
 
-The goal is to provide developers with a workspace where they can write code, manage projects, execute programs, use integrated terminals, preview applications and work with AI coding assistants without constantly switching between tools.
-
-Stuzha is being developed with a local-first foundation and a long-term hybrid architecture, combining local development capabilities with cloud-based services.
-
-> One workspace. Multiple languages. A complete development workflow.
+It is under active development. The code typechecks and builds, but there is no CI, and most workflows have not been run end to end against a live database. It is not production-ready.
 
 ## Features
 
-### Currently implemented
+Implemented:
 
-| Feature                | Description                                       | Status      |
-| ---------------------- | ------------------------------------------------- | ----------- |
-| Dark IDE interface     | Minimal black and charcoal interface              | Implemented |
-| Code editor            | Monaco Editor integration                         | Implemented |
-| File explorer          | Create, read, save, rename and delete files       | Implemented |
-| Multiple tabs          | Work with multiple editor tabs                    | Implemented |
-| Integrated terminal    | Terminal powered by xterm.js and Socket.IO        | Implemented |
-| JavaScript execution   | Run JavaScript using Docker and Node.js           | Implemented |
-| Python execution       | Run Python using Docker                           | Implemented |
-| HTML preview           | Preview static HTML projects                      | Implemented |
-| Development server     | Start, stop and inspect development servers       | Implemented |
-| Resizable panels       | Flexible IDE workspace layout                     | Implemented |
-| PostgreSQL integration | Database connection through Prisma                | Implemented |
-| Database models        | Users, sessions, projects and project memberships | Implemented |
-| Authentication         | Register, sign in and sign out with bcrypt hashes | Implemented |
-| Session-gated API      | Workspace, execution and terminal need a session  | Implemented |
-| Per-account workspaces | Every account resolves files under its own root   | Implemented |
-| Per-account terminal   | Each terminal runs in a container holding only that account's workspace | Implemented |
+- Dark, resizable IDE shell with multiple editor tabs and a Monaco editor.
+- File explorer: create, read, save, rename, delete.
+- Integrated terminal (xterm.js over Socket.IO), one Docker container per account.
+- JavaScript and Python execution in Docker, plus a static HTML preview.
+- Development-server controls: start, stop and read logs.
+- Accounts: register, sign in, sign out. bcrypt hashes, database-backed sessions.
+- Per-account workspaces: every path resolves under `STUZHA_WORKSPACES/<user id>`.
+- Git source control: a Source Control panel with the branch list, branch switching and creation, staging and unstaging, commit, per-file diffs (staged or working tree) and a whole working-tree diff, backed by session-gated `/api/git` routes.
+- PostgreSQL through Prisma. Redis is provisioned but no code uses it yet.
 
-*Implemented features are part of the current codebase; individual workflows are still undergoing runtime testing.*
+Not built yet: push and pull (there is no credential store; see [Git source control](#git-source-control-limits)), a project API, AI assistance, collaboration, deployment and the desktop app.
 
-### Planned features
+## Stack
 
-- **Account management:** Email verification, password reset and profile settings.
-- **Cloud storage:** Save and synchronize projects across devices.
-- **Git integration:** Repository management and GitHub connectivity.
-- **AI coding assistant:** Code generation, explanations, debugging and refactoring.
-- **Multi-provider AI:** OpenAI, Anthropic, Google and local Ollama models.
-- **Database tools:** Database explorer and SQL query interface.
-- **Extensions marketplace:** Extend the IDE with developer tools and integrations.
-- **Real-time collaboration:** Shared workspaces and live code editing.
-- **Desktop application:** Native desktop experience using Tauri.
-- **Deployment platform:** Build, publish and host applications.
-- **Cloud execution:** Isolated, multi-user development environments.
+| Area      | Technology |
+| --------- | ---------- |
+| Frontend  | React, Vite, TypeScript, Monaco Editor, xterm.js |
+| Backend   | Node.js 24, Express, Socket.IO, Prisma, PostgreSQL, Redis (provisioned, unused) |
+| Execution | Docker images for Node.js 24, Python 3.13 and the terminal |
+| Tooling   | pnpm workspace monorepo, Docker Compose |
 
-## Technology Stack
+## Quick start
 
-Project Stuzha uses a modern TypeScript-based development stack.
-
-| Category                | Technology    |
-| ----------------------- | ------------- |
-| Frontend                | React         |
-| Build tool              | Vite          |
-| Language                | TypeScript    |
-| Code editor             | Monaco Editor |
-| Terminal                | xterm.js      |
-| Backend                 | Node.js       |
-| API framework           | Express       |
-| Real-time communication | Socket.IO     |
-| Database                | PostgreSQL    |
-| ORM                     | Prisma        |
-| Cache / queues          | Redis (provisioned, not yet used) |
-| Code execution          | Docker        |
-| JavaScript runtime      | Node.js 24    |
-| Python runtime          | Python 3.13   |
-| Package manager         | pnpm          |
-
-### Planned infrastructure
-
-| Component           | Planned technology           |
-| ------------------- | ---------------------------- |
-| Desktop application | Tauri                        |
-| AI integration      | Multi-provider AI gateway    |
-| Cloud storage       | S3-compatible object storage |
-| Collaboration       | WebSockets and CRDT          |
-| Deployment          | Docker-based infrastructure  |
-
-## Architecture
-
-Stuzha follows a modular monorepo structure.
-
-```text
-project-stuzha/
-│
-├── apps/
-│   ├── web/
-│   │   └── src/
-│   │       ├── App.tsx
-│   │       ├── Auth.tsx
-│   │       ├── auth.ts
-│   │       ├── App.css
-│   │       └── main.tsx
-│   │
-│   └── server/
-│       ├── src/
-│       │   ├── index.ts
-│       │   ├── lib/
-│       │   │   ├── prisma.ts
-│       │   │   ├── terminal-container.ts
-│       │   │   └── workspace.ts
-│       │   └── routes/
-│       │       └── auth.ts
-│       │
-│       ├── prisma/
-│       │   ├── schema.prisma
-│       │   └── migrations/
-│       │
-│       └── workspaces/
-│           └── users/
-│               └── <user id>/
-│
-├── execution-engine/
-│   ├── images/
-│   │   ├── javascript/
-│   │   ├── python/
-│   │   └── terminal/
-│   │
-│   └── workers/
-│       └── docker-runner.ts
-│
-├── docker-compose.yml
-├── pnpm-workspace.yaml
-├── package.json
-├── .gitignore
-└── README.md
-```
-
-The architecture is intended to evolve into independent modules for identity, projects, AI, execution, collaboration and deployment.
-
-## Getting Started
-
-Follow these instructions to run the current development version locally.
-
-### Prerequisites
-
-Install the following tools:
-
-- [Node.js 24](https://nodejs.org/)
-- [pnpm](https://pnpm.io/)
-- [Git](https://git-scm.com/)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-
-### 1. Clone the repository
+You need Node.js 24, pnpm, git and a running Docker daemon.
 
 ```bash
 git clone https://github.com/nikhilmeshram2006/project-stuzha.git
 cd project-stuzha
-```
-
-### 2. Install dependencies
-
-```bash
 pnpm install
 ```
-
-### 3. Configure environment variables
-
-Create your environment file:
 
 ```powershell
 Copy-Item .env.example .env
 Copy-Item .env.example apps/server/.env
 ```
 
-Configure the local database connection and other environment variables in these files.
-
-Example development configuration:
+Fill in both files. The defaults match `docker-compose.yml`; never commit real keys.
 
 ```env
 DATABASE_URL="postgresql://stuzha:stuzha_dev_password@localhost:5432/stuzha?schema=public"
-
-REDIS_URL="redis://localhost:6379"
-
 PORT=3001
-NODE_ENV=development
-
 FRONTEND_URL="http://localhost:5173"
-
 STUZHA_WORKSPACES="workspaces/users"
 STUZHA_TERMINAL_IMAGE="stuzha-terminal:latest"
 STUZHA_TERMINAL_IDLE_MINUTES=30
-
-OPENAI_API_KEY=
-ANTHROPIC_API_KEY=
-GOOGLE_AI_API_KEY=
-OLLAMA_BASE_URL="http://localhost:11434"
 ```
 
-Never commit real credentials or API keys.
-
-`STUZHA_WORKSPACES` is the base directory for account workspaces. Each account gets one directory inside it, named after its user id, created when the account registers. Point it at a mounted volume to keep workspaces off the application disk.
-
-Workspaces written before per-account separation live in the old shared root (`STUZHA_WORKSPACE`, `apps/server/workspaces/default` by default). Nothing reads that directory any more, so its files are not deleted but they are also not visible to any account. The server prints a warning at startup if it still holds anything. To keep using them, copy them into an account directory, for example:
+Then start everything:
 
 ```bash
-cp -r apps/server/workspaces/default/. apps/server/workspaces/users/<user id>/
-```
-
-### 4. Start infrastructure
-
-Make sure Docker Desktop is running.
-
-```bash
-docker compose up -d
-```
-
-This starts:
-
-- PostgreSQL
-- Redis (provisioned for later work; no application code connects to it yet)
-
-Check their status:
-
-```bash
-docker compose ps
-```
-
-### 5. Initialize the database
-
-Validate the Prisma schema:
-
-```bash
-pnpm --filter @stuzha/server exec prisma validate --schema prisma/schema.prisma
-```
-
-Apply migrations:
-
-```bash
+docker compose up -d                      # PostgreSQL and Redis
 pnpm --filter @stuzha/server exec prisma migrate dev --name init --schema prisma/schema.prisma
-```
 
-### 6. Build Docker execution images
-
-```bash
 docker build -t stuzha-javascript:latest -f execution-engine/images/javascript/Dockerfile .
-
 docker build -t stuzha-python:latest -f execution-engine/images/python/Dockerfile .
-
 docker build -t stuzha-terminal:latest -f execution-engine/images/terminal/Dockerfile .
+
+pnpm --filter @stuzha/server dev          # http://127.0.0.1:3001
+pnpm --filter @stuzha/web dev             # http://localhost:5173
 ```
 
-The terminal image is required. Without it the terminal reports that it is
-unavailable; it does not fall back to a shell on the host.
+- The terminal image is required. Without it the terminal reports that it is unavailable and never falls back to a host shell.
+- `/api/health` is the only public route. Create an account on the sign-in screen; every other API route answers `401` without a session.
+- Open the frontend at `http://localhost:5173`, not `127.0.0.1`, so the session cookie is first-party for the API on port 3001.
+- `STUZHA_WORKSPACES` holds one directory per account, created at registration. Files in the old shared root (`apps/server/workspaces/default`) are no longer read; the server warns at startup if any remain. Move them with `cp -r apps/server/workspaces/default/. apps/server/workspaces/users/<user id>/`.
 
-### 7. Start the backend
-
-Open a terminal:
-
-```bash
-pnpm --filter @stuzha/server dev
-```
-
-Backend address:
+## Architecture
 
 ```text
-http://127.0.0.1:3001
+project-stuzha/
+├── apps/
+│   ├── web/                        React frontend
+│   │   └── src/
+│   │       ├── App.tsx             IDE shell, editor, tabs, diff viewer
+│   │       ├── SourceControl.tsx   Source Control panel
+│   │       ├── Auth.tsx            Sign-in screen
+│   │       └── auth.ts             Session-aware fetch helper
+│   └── server/                     Express API
+│       ├── src/
+│       │   ├── index.ts            Workspace, file, preview and execution routes
+│       │   ├── lib/
+│       │   │   ├── prisma.ts
+│       │   │   ├── workspace.ts    Per-account root, safePath, symlink rejection
+│       │   │   └── terminal-container.ts
+│       │   └── routes/
+│       │       ├── auth.ts
+│       │       └── git.ts          /api/git source control
+│       ├── prisma/                 Schema and migrations
+│       └── workspaces/users/<user id>/
+├── execution-engine/
+│   ├── images/javascript|python|terminal/
+│   └── workers/docker-runner.ts
+├── docker-compose.yml
+├── pnpm-workspace.yaml
+└── package.json
 ```
-
-### 8. Start the frontend
-
-Open another terminal:
-
-```bash
-pnpm --filter @stuzha/web dev
-```
-
-Frontend address:
-
-```text
-http://localhost:5173
-```
-
-### 9. Verify the backend
-
-Open:
-
-```text
-http://127.0.0.1:3001/api/health
-```
-
-The health endpoint should report that the API and database are operational.
-
-`/api/health` is the only public route. Open the frontend, create an account on the sign-in screen, and the workspace, the run button and the terminal become available. Requests without a session answer `401`.
-
-Load the frontend from `http://localhost:5173`, not `127.0.0.1`, so the session cookie is treated as first-party when it is sent to the API at `http://localhost:3001`.
-
-## Development Commands
-
-| Command                            | Purpose                        |
-| ---------------------------------- | ------------------------------ |
-| `pnpm install`                     | Install workspace dependencies |
-| `pnpm build`                       | Build backend and frontend     |
-| `pnpm --filter @stuzha/server dev` | Start backend                  |
-| `pnpm --filter @stuzha/web dev`    | Start frontend                 |
-| `docker compose up -d`             | Start PostgreSQL and Redis     |
-| `docker compose down`              | Stop infrastructure            |
-| `docker compose ps`                | Check container status         |
-
-## Roadmap
-
-Project Stuzha is being developed incrementally.
-
-- [x] Monorepo foundation
-- [x] React, Vite and TypeScript frontend
-- [x] Express and TypeScript backend
-- [x] Monaco code editor
-- [x] Integrated terminal
-- [x] File management APIs
-- [x] Docker-based JavaScript execution
-- [x] Docker-based Python execution
-- [x] Static HTML preview
-- [x] Development server management
-- [x] PostgreSQL and Redis infrastructure
-- [x] Prisma database integration
-- [x] Initial user, session and project database models
-- [x] Authentication API with bcrypt password hashing
-- [x] Session-gated workspace API, execution endpoint and terminal
-- [x] Per-account workspace directories
-- [x] Per-account terminal containers
-- [x] Authentication UI
-- [ ] Authentication runtime testing against a live database
-- [ ] Email verification and password reset
-- [ ] Cloud project storage
-- [ ] Git and GitHub integration
-- [ ] Multi-provider AI gateway
-- [ ] AI coding assistant interface
-- [ ] Database management interface
-- [ ] Extensions system
-- [ ] Real-time collaboration
-- [ ] Desktop application
-- [ ] Application deployment and hosting
-- [ ] Development servers in per-account containers
-- [ ] Multi-user cloud execution
-- [ ] Production security and scalability
 
 ## Security
 
-Security is a core requirement for the long-term architecture.
+The current development build uses:
 
-The current development version uses:
+- bcrypt password hashing (cost factor 12), and database-backed sessions that store only a SHA-256 hash of the token, in an `httpOnly`, `SameSite=Lax` cookie.
+- A session check on every `/api` route except `/api/health`, including the Socket.IO terminal handshake.
+- One workspace directory per account, derived from the session user id, with `safePath` and symbolic-link rejection applied on every path-taking surface: file API and tree, editor load and save, rename and delete, preview, development-server controls, execution mount, terminal working directory and git.
+- Docker execution containers that mount only the requesting account's root read-only, with no network, a non-root user, dropped capabilities and resource limits.
+- A terminal container per account (details below).
+- Environment-based configuration, and local-only database and Redis port bindings.
 
-- Password hashing with bcrypt (cost factor 12).
-- Database-backed sessions; only a SHA-256 hash of the session token is stored.
-- An `httpOnly`, `SameSite=Lax` session cookie.
-- Session checks on the workspace API, the execution endpoint, the development-server controls and the Socket.IO terminal handshake.
-- One workspace directory per account, derived from the session user id and created when the account registers.
-- Per-account resolution on every path-taking surface: the file API and file tree, editor load and save, rename and delete, the static HTML preview, the development-server controls, the execution mount and the terminal working directory.
-- Workspace path validation against the account's own root, with the same traversal and symbolic-link rejection as before.
-- Docker-based execution environments that mount only the requesting account's root.
-- Network isolation for code execution containers.
-- Execution resource limits.
-- A per-account terminal container that mounts only that account's workspace, with dropped capabilities, no privilege escalation, resource limits and no inherited server environment.
-- Environment-based configuration.
-- Local-only database and Redis port bindings.
+### The terminal container
 
-**Important:** This is still a development build, not a production-ready public cloud IDE.
+One container per account, named `stuzha-term-<user id>` and labelled `stuzha.terminal=1`. It starts on the account's first terminal session, is reused for later sessions, is removed after `STUZHA_TERMINAL_IDLE_MINUTES` (default 30) with no session open, and is removed when the server shuts down. A container left by a crashed server is reused if it still matches the account's workspace and image, and replaced if it does not.
 
-### What the terminal isolates, and what it does not
+- The only host path mounted is `<STUZHA_WORKSPACES>/<user id>`, at `/workspace`. Another account's directory is not in the container, so `cd ..`, absolute paths and `find /` do not reach it, even as root inside.
+- It runs with `--cap-drop ALL` and `no-new-privileges`, a 1 GB memory ceiling, one CPU and a 512 process ceiling, as the operating-system account that owns the workspace rather than root. If the server itself runs as root, the container user is root too, because the workspace files are root-owned; it still has no capabilities and only its own mount.
+- The shell does not inherit the server's environment. `DATABASE_URL`, session secrets and provider keys are not readable from it; only `HOME`, `LANG` and `TERM` are set.
+- `--read-only` and `--network none` are deliberately not used: a development shell has to install packages, write build output and reach the network. It gets a writable container layer, a 256 MB `$HOME` tmpfs, a 256 MB `/tmp` and its own workspace, all discarded when the container is removed.
+- If Docker is missing or unreachable, the terminal reports that it is unavailable. It never falls back to a shell on the host.
 
-Each account sees its own files through the application, and the terminal now
-sees them through a container of its own. What that covers:
+### What is still not isolated
 
-- Every workspace request resolves under `<STUZHA_WORKSPACES>/<user id>`. A path outside that root is rejected before it reaches the filesystem.
-- The development-server controls are per account: a session starts, reads the logs of, and stops only its own server.
-- Code execution containers receive only the requesting account's root, mounted read-only at `/workspace`, with network isolation, a non-root user, dropped capabilities and resource limits.
-- The static HTML preview loads its file through the workspace API, so it shows only the signed-in account's files.
-
-**The terminal runs in a container that belongs to one account:**
-
-- One container per account, named `stuzha-term-<user id>` and labelled `stuzha.terminal=1`. It starts on the account's first terminal session, is reused for every later session that account opens, is removed after `STUZHA_TERMINAL_IDLE_MINUTES` (default 30) with no session open, and is removed when the server shuts down. A container left behind by a crashed server is reused if it still matches the account's workspace and image, and replaced if it does not.
-- The only host path mounted into it is `<STUZHA_WORKSPACES>/<user id>`, at `/workspace`. Another account's directory is not in the container at all, so `cd ..`, absolute paths and `find /` do not reach it, even for root inside the container.
-- It runs with `--cap-drop ALL` and `no-new-privileges`, with a 1 GB memory ceiling, one CPU and a 512 process ceiling, as the operating-system account that owns the workspace rather than root. (If the server itself is started as root, the container user is root too, because the workspace files are root-owned; the container still has no capabilities and only its own mount.)
-- The shell does not inherit the server's environment. `DATABASE_URL`, session secrets and provider API keys are not readable from the terminal. Only `HOME`, `LANG` and `TERM` are set.
-- `--read-only` and `--network none` are deliberately not used here: a development shell has to install packages, write build output and reach the network. The writable space it has is its own container layer, a 256 MB `$HOME` tmpfs, a 256 MB `/tmp`, and its own workspace. That layer is discarded when the container is removed.
-- If Docker is missing, or the daemon is not reachable, the terminal reports that it is unavailable and stays unavailable. It never falls back to a shell on the host.
-
-**What is still not isolated:**
-
-- **The development servers.** `npm run dev` started from the DEV SERVER tab is still spawned on the host as the account that runs the server, so a project's scripts can read every account's workspace. Only the terminal is containerized. Moving that path into the same per-account container is the next step and is not part of this change.
-- **The API server itself.** It holds every account's files and the database credentials, and it talks to the Docker daemon, which is root-equivalent on the host. That is unchanged here and is why the server must not be exposed.
+- **Development servers.** `npm run dev` started from the DEV SERVER tab is still spawned on the host as the account that runs the server, so a project's scripts can read every account's workspace. Only the terminal is containerized. Moving this path into the per-account container is the next step.
+- **The API server.** It holds every account's files and the database credentials, and it talks to the Docker daemon, which is root-equivalent on the host. That is why it must not be exposed.
 - **File ownership on disk.** Workspace directories are not owned by per-account operating-system users, so anyone with access to the machine, or to a copy of the workspace directory, can read every account's files.
 - **Disk usage.** There is no per-account quota, so one account can fill the volume, and a terminal container's writes to its own layer are capped only by the host.
-- **Projects.** There is no project API yet. `Project.ownerId` already ties a project to one user and `ProjectMember` carries a role, but nothing reads either table, so there is no project surface to isolate today.
-- **Request hardening.** There is no CSRF token, no rate limiting or login lockout, no email verification and no password reset.
+- **Projects.** There is no project API yet. `Project.ownerId` and `ProjectMember.role` exist in the schema, but nothing reads them, so there is no project surface to isolate today.
+- **Request hardening.** No CSRF token, no rate limiting or login lockout, no email verification, no password reset.
 - **Transport.** The server speaks plain HTTP. Run it locally and keep the port off the internet.
 
-The terminal boundary is the container mount, not the operating-system account: a shell inside a container has no path to another account's files, but the host processes around it still share one account. CSRF protection, rate limiting, per-account disk limits and moving development servers into containers must be completed before hosting untrusted users.
+The terminal boundary is the container mount, not the operating-system account: a shell inside a container has no path to another account's files, but host processes around it still share one account. CSRF protection, rate limiting, per-account disk limits and containerized development servers must be finished before hosting untrusted users.
 
-## Project Philosophy
+### Git source control limits
 
-Stuzha is being built around a few principles:
+- **There is no push and no pull.** A remote operation needs a token stored somewhere, and this build has no credential store, so the panel commits and branches locally only.
+- Git runs with the account's workspace root as its working directory and a scrubbed environment: `HOME` points at the workspace, system config is ignored, a host credential helper cannot load, and prompts are impossible by construction (`GIT_TERMINAL_PROMPT=0`, `GIT_ASKPASS=true`).
+- Client-supplied paths go through the same `safePath` and `rejectSymlinkPath` checks as the file API, and every command is spawned with an argument array rather than a shell.
+- Commands time out after 10 seconds; tree diffs are cut at 200k characters and each file side at 300k, and binary files are flagged instead of shown.
+- Commits are authored as the signed-in account, passed per command so no git identity is written into the workspace, and run with `--no-verify`, so repository hooks do not execute.
 
-- **Simplicity:** A clean, distraction-free development environment.
-- **Flexibility:** Support different programming languages and workflows.
-- **Accessibility:** Work from a browser, with a desktop experience planned.
-- **Extensibility:** Build a modular platform that can grow.
-- **Developer ownership:** Give developers control over their projects and tools.
-- **Hybrid architecture:** Combine local development with cloud capabilities.
+## Roadmap
 
-## Contributing
+- [x] Monorepo, React/Vite/TypeScript frontend, Express/TypeScript backend
+- [x] Monaco editor, file management APIs, multiple tabs
+- [x] Integrated terminal, Docker-based JavaScript and Python execution
+- [x] Static HTML preview and development-server management
+- [x] PostgreSQL, Redis and Prisma with user, session and project models
+- [x] Authentication API and UI, session-gated API, execution and terminal
+- [x] Per-account workspaces and per-account terminal containers
+- [x] Git source control: status, staging, commits, diffs and branches
+- [ ] Runtime testing of auth, workspace and git flows against a live database
+- [ ] Push and pull, once there is a credential store
+- [ ] Email verification and password reset
+- [ ] Development servers in per-account containers
+- [ ] Cloud project storage, AI gateway and assistant, database tools
+- [ ] Real-time collaboration, extensions, desktop app, deployment, multi-user cloud execution
+- [ ] Production security and scalability
 
-Project Stuzha is currently under active development.
+## Author and license
 
-Contributions, suggestions, bug reports and feature ideas are welcome. For major changes, open an issue first to discuss the proposed implementation.
+**Nikhil Meshram** ([@nikhilmeshram2006](https://github.com/nikhilmeshram2006)) · [Project Stuzha](https://github.com/nikhilmeshram2006/project-stuzha)
 
-## Author
-
-**Nikhil Meshram**
-
-- GitHub: [@nikhilmeshram2006](https://github.com/nikhilmeshram2006)
-- Project: [Project Stuzha](https://github.com/nikhilmeshram2006/project-stuzha)
-
-## License
-
-A license has not yet been selected. Until one is added to the repository, all rights are reserved by the copyright holder.
-
----
-
-<p align="center">
-&#x20; <strong>Project Stuzha</strong>
-&#x20; <br/>
-&#x20; <sub>Building a better workspace for developers.</sub>
-</p>
+No license has been selected yet. Until one is added, all rights are reserved by the copyright holder.
