@@ -49,3 +49,57 @@ export async function ensureWorkspaceRoot(userId: string): Promise<string> {
 
   return root;
 }
+
+/**
+ * Turns a client-supplied relative path into an absolute path inside `root`,
+ * or throws. This is the one path check every workspace-facing surface uses,
+ * so a new surface cannot invent a weaker one.
+ */
+export function safePath(root: string, relativePath: unknown): string {
+  if (typeof relativePath !== "string") {
+    throw new Error("A file path is required.");
+  }
+
+  const normalized = relativePath.replace(/\\/g, "/");
+
+  if (
+    normalized.startsWith("/") ||
+    /^[a-zA-Z]:/.test(normalized) ||
+    normalized.split("/").some((part) => part === "..")
+  ) {
+    throw new Error("Invalid workspace path.");
+  }
+
+  const resolved = path.resolve(root, normalized || ".");
+
+  if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+    throw new Error("Path is outside the workspace.");
+  }
+
+  return resolved;
+}
+
+/**
+ * Refuses any path whose components include a symbolic link, so a link planted
+ * in a workspace cannot be used to read or write outside it.
+ */
+export async function rejectSymlinkPath(root: string, target: string) {
+  let current = root;
+  const relative = path.relative(root, target);
+
+  for (const part of relative.split(path.sep).filter(Boolean)) {
+    current = path.join(current, part);
+
+    try {
+      const stat = await fs.lstat(current);
+
+      if (stat.isSymbolicLink()) {
+        throw new Error("Symbolic links are not allowed in the workspace.");
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw error;
+      }
+    }
+  }
+}

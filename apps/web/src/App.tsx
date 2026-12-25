@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
-import Editor from "@monaco-editor/react";
+import Editor, { DiffEditor } from "@monaco-editor/react";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { io } from "socket.io-client";
@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import "@xterm/xterm/css/xterm.css";
 import Auth from "./Auth";
+import SourceControl from "./SourceControl";
+import type { GitDiff, GitStatus } from "./SourceControl";
 import { API_ORIGIN, currentSession, logout, request, setUnauthorizedHandler } from "./auth";
 import type { AuthUser } from "./auth";
 
@@ -19,6 +21,8 @@ type NodeItem = { name: string; type: "file" | "directory"; path: string; childr
 type FileItem = { name: string; content: string; language: string };
 type RunResult = { stdout: string; stderr: string; exitCode: number | null; duration: number; timedOut: boolean };
 type DevState = { status: string; projectPath: string; port: number; previewUrl: string; logs: string; startedAt: string | null; error: string };
+type DiffTarget = { path: string; staged: boolean; tree: boolean };
+type GitInfo = { isRepo: boolean; branch: string; changes: number };
 
 function languageFor(path: string) {
   const ext = path.split(".").pop()?.toLowerCase();
@@ -70,6 +74,14 @@ export default function App() {
   const [terminalStatus, setTerminalStatus] = useState("Connecting");
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [gitInfo, setGitInfo] = useState<GitInfo>({ isRepo: false, branch: "", changes: 0 });
+  const [gitRefreshKey, setGitRefreshKey] = useState(0);
+  const [diff, setDiff] = useState<DiffTarget | null>(null);
+  const [diffData, setDiffData] = useState<GitDiff | null>(null);
+  const [treeDiff, setTreeDiff] = useState<{ text: string; truncated: boolean } | null>(null);
+  const [diffLoading, setDiffLoading] = useState(false);
+  const [diffError, setDiffError] = useState("");
+  const diffRequest = useRef(0);
   const terminalRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<XTerm | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -81,6 +93,8 @@ export default function App() {
   const endSession = useCallback(() => {
     setUser(null);
     setTree([]); setFiles({}); setOpenFiles([]); setActive(""); setDirty([]); setExpanded([]);
+    setGitInfo({ isRepo: false, branch: "", changes: 0 });
+    setDiff(null); setDiffData(null); setTreeDiff(null);
     setNotice("Signed out");
   }, []);
 
@@ -114,6 +128,7 @@ export default function App() {
       setFiles(prev => ({ ...prev, [filePath]: { name: filePath.split("/").pop() || filePath, content: result.content, language: languageFor(filePath) } }));
       setOpenFiles(prev => prev.includes(filePath) ? prev : [...prev, filePath]);
       setActive(filePath);
+      setDiff(null);
       setNotice(`Opened ${filePath}`);
     } catch (e) { setNotice(e instanceof Error ? e.message : "Could not open file"); }
   }, []);
@@ -124,6 +139,7 @@ export default function App() {
     try {
       await request("/workspace/file", { method: "PUT", body: JSON.stringify({ path: active, content: files[active].content }) });
       setDirty(prev => prev.filter(p => p !== active));
+      setGitRefreshKey(k => k + 1);
       setNotice(`Saved ${active}`);
       if (previewOpen && active.toLowerCase().endsWith(".html")) void refreshStaticPreview();
     } catch (e) { setNotice(e instanceof Error ? e.message : "Save failed"); }
@@ -141,6 +157,50 @@ export default function App() {
       setPreviewError("");
     } catch (e) { setPreviewError(e instanceof Error ? e.message : "Preview failed"); }
   }
+
+  // The diff pane and the editor share one surface: a diff replaces the file
+  // editor while it is open, and picking a file in the explorer closes it.
+  const openDiff = useCallback(async (filePath: string, staged: boolean) => {
+    const requestId = diffRequest.current + 1;
+    diffRequest.current = requestId;
+    setDiff({ path: filePath, staged, tree: false });
+    setDiffData(null); setDiffError(""); setDiffLoading(true);
+    try {
+      const data = await request<GitDiff>(`/git/diff?path=${encodeURIComponent(filePath)}&staged=${staged ? 1 : 0}`);
+      if (diffRequest.current !== requestId) return;
+      setDiffData(data);
+    } catch (e) {
+      if (diffRequest.current !== requestId) return;
+      setDiffError(e instanceof Error ? e.message : "Could not read the diff");
+    } finally {
+      if (diffRequest.current === requestId) setDiffLoading(false);
+    }
+  }, []);
+
+  const openTreeDiff = useCallback(async () => {
+    const requestId = diffRequest.current + 1;
+    diffRequest.current = requestId;
+    setDiff({ path: "", staged: false, tree: true });
+    setTreeDiff(null); setDiffError(""); setDiffLoading(true);
+    try {
+      const data = await request<{ diff: string; truncated: boolean }>("/git/diff/tree");
+      if (diffRequest.current !== requestId) return;
+      setTreeDiff({ text: data.diff, truncated: data.truncated });
+    } catch (e) {
+      if (diffRequest.current !== requestId) return;
+      setDiffError(e instanceof Error ? e.message : "Could not read the working-tree diff");
+    } finally {
+      if (diffRequest.current === requestId) setDiffLoading(false);
+    }
+  }, []);
+
+  const handleGitStatus = useCallback((status: GitStatus) => {
+    setGitInfo({
+      isRepo: status.isRepo,
+      branch: status.branch,
+      changes: status.staged.length + status.unstaged.length + status.untracked.length
+    });
+  }, []);
 
   const refreshDevStatus = useCallback(async () => {
     try {
@@ -393,8 +453,21 @@ export default function App() {
         </nav>
 
         <aside className="sidebar" style={{ width: sidebarWidth }}>
-          <div className="sidebar-head"><span>{sidebarMode === "explorer" ? "EXPLORER" : sidebarMode === "search" ? "SEARCH" : "SOURCE CONTROL"}</span><span className="sidebar-head-actions"><button title="New file" onClick={() => void createFile()}><FilePlus2 size={15}/></button><button title="New folder" onClick={() => void createFolder()}><FolderPlus size={15}/></button></span></div>
-          {sidebarMode === "explorer" ? <div className="file-tree">{loading ? <p className="muted">Loading workspace…</p> : tree.length ? renderNodes(tree) : <p className="muted">Workspace is empty. Create a file to begin.</p>}</div> : <div className="empty-side">{sidebarMode === "search" ? "Search is planned for a future milestone." : "Git integration is planned for a future milestone."}</div>}
+          <div className="sidebar-head"><span>{sidebarMode === "explorer" ? "EXPLORER" : sidebarMode === "search" ? "SEARCH" : "SOURCE CONTROL"}</span><span className="sidebar-head-actions">{sidebarMode === "git"
+            ? <button title="Refresh source control" onClick={() => setGitRefreshKey(k => k + 1)}><RefreshCw size={15}/></button>
+            : <><button title="New file" onClick={() => void createFile()}><FilePlus2 size={15}/></button><button title="New folder" onClick={() => void createFolder()}><FolderPlus size={15}/></button></>}</span></div>
+          {sidebarMode === "explorer"
+            ? <div className="file-tree">{loading ? <p className="muted">Loading workspace…</p> : tree.length ? renderNodes(tree) : <p className="muted">Workspace is empty. Create a file to begin.</p>}</div>
+            : sidebarMode === "search"
+              ? <div className="empty-side">Search is planned for a future milestone.</div>
+              : <SourceControl
+                  refreshKey={gitRefreshKey}
+                  activeDiff={diff && !diff.tree ? { path: diff.path, staged: diff.staged } : null}
+                  onOpenDiff={(path, staged) => void openDiff(path, staged)}
+                  onOpenTreeDiff={() => void openTreeDiff()}
+                  onStatus={handleGitStatus}
+                  onWorkspaceChanged={() => void refreshTree()}
+                />}
         </aside>
         <div className="resize-v" onPointerDown={e => startDrag("sidebar", e, sidebarWidth)}/>
 
@@ -404,9 +477,26 @@ export default function App() {
             <div className="tabs-fill"/>
             <button className={`tab-tool ${previewOpen ? "selected" : ""}`} title="Toggle preview" onClick={() => { setPreviewOpen(v => !v); if (!previewOpen) void refreshStaticPreview(); }}><Eye size={14}/> Preview</button>
           </div>
-          <div className="breadcrumbs"><span>default</span><ChevronRight size={13}/><span>{active || "No file selected"}</span></div>
+          <div className="breadcrumbs"><span>default</span><ChevronRight size={13}/><span>{diff ? (diff.tree ? "working tree diff" : diff.path) : active || "No file selected"}</span></div>
           <section className="editor-pane">
-            {current ? <Editor key={active} height="100%" language={current.language} value={current.content} onChange={value => { setFiles(prev => ({ ...prev, [active]: { ...prev[active], content: value ?? "" } })); setDirty(prev => prev.includes(active) ? prev : [...prev, active]); }} theme="vs-dark" options={{ fontSize: 14, fontFamily: "JetBrains Mono, Consolas, monospace", minimap: { enabled: true }, automaticLayout: true, scrollBeyondLastLine: false, padding: { top: 16 }, smoothScrolling: true, tabSize: 2 }} /> : <div className="welcome"><Command size={42}/><h1>Project Stuzha</h1><p>{loading ? "Connecting to your workspace…" : "Select a file or create a new one to start."}</p><div className="welcome-shortcuts"><span><kbd>Ctrl</kbd> + <kbd>S</kbd> Save file</span><span><kbd>Run</kbd> Execute code</span></div></div>}
+            {diff ? <div className="diff-pane">
+              <div className="diff-bar">
+                <GitBranch size={13}/>
+                <span className="diff-path">{diff.tree ? "All changes" : diff.path}</span>
+                <span className="diff-tag">{diff.tree ? "working tree vs HEAD" : diff.staged ? "staged" : "working tree"}</span>
+                {diffData?.truncated && <span className="diff-tag warn">truncated</span>}
+                <button className="icon-btn" title="Close diff" onClick={() => setDiff(null)}><X size={14}/></button>
+              </div>
+              {diffLoading
+                ? <div className="diff-message">Loading diff…</div>
+                : diffError
+                  ? <div className="diff-message error-text">{diffError}</div>
+                  : diff.tree
+                    ? <Editor key="tree-diff" height="100%" language="diff" value={treeDiff?.text ?? ""} theme="vs-dark" options={{ readOnly: true, fontSize: 13, fontFamily: "JetBrains Mono, Consolas, monospace", minimap: { enabled: false }, automaticLayout: true, scrollBeyondLastLine: false, padding: { top: 12 } }} />
+                    : diffData?.binary
+                      ? <div className="diff-message">Binary file. Diffs are not shown for binary content.</div>
+                      : <DiffEditor key={`${diff.path}:${diff.staged}`} height="100%" language={languageFor(diff.path)} original={diffData?.original ?? ""} modified={diffData?.modified ?? ""} theme="vs-dark" options={{ readOnly: true, renderSideBySide: true, fontSize: 13, fontFamily: "JetBrains Mono, Consolas, monospace", minimap: { enabled: false }, automaticLayout: true, scrollBeyondLastLine: false, padding: { top: 12 } }} />}
+            </div> : current ? <Editor key={active} height="100%" language={current.language} value={current.content} onChange={value => { setFiles(prev => ({ ...prev, [active]: { ...prev[active], content: value ?? "" } })); setDirty(prev => prev.includes(active) ? prev : [...prev, active]); }} theme="vs-dark" options={{ fontSize: 14, fontFamily: "JetBrains Mono, Consolas, monospace", minimap: { enabled: true }, automaticLayout: true, scrollBeyondLastLine: false, padding: { top: 16 }, smoothScrolling: true, tabSize: 2 }} /> : <div className="welcome"><Command size={42}/><h1>Project Stuzha</h1><p>{loading ? "Connecting to your workspace…" : "Select a file or create a new one to start."}</p><div className="welcome-shortcuts"><span><kbd>Ctrl</kbd> + <kbd>S</kbd> Save file</span><span><kbd>Run</kbd> Execute code</span></div></div>}
           </section>
 
           {previewOpen && <><div className="resize-h" onPointerDown={e => startDrag("preview", e, previewHeight)}/><section className="preview-panel" style={{ height: previewHeight }}><div className="panel-head"><div className="panel-title"><Eye size={14}/> LIVE PREVIEW</div><div className="panel-actions">{previewUrl && <a href={previewUrl} target="_blank" rel="noreferrer"><ExternalLink size={13}/> Open app</a>}<button onClick={() => void refreshStaticPreview()} title="Refresh"><RefreshCw size={14}/></button><button onClick={() => setPreviewOpen(false)} title="Close"><X size={14}/></button></div></div>{previewError ? <div className="preview-message">{previewError}</div> : previewUrl ? <iframe title="Development preview" src={previewUrl} /> : <iframe title="Static HTML preview" sandbox="allow-scripts" srcDoc={staticPreview}/>}</section></>}
@@ -417,7 +507,7 @@ export default function App() {
 
       {outputOpen && <><div className="resize-h output-resize" onPointerDown={e => startDrag("output", e, outputHeight)}/><section className="output-panel" style={{ height: outputHeight }}><div className="panel-head"><div className="panel-title"><Activity size={14}/> EXECUTION OUTPUT</div><div className="panel-actions"><select value={runLanguage} onChange={e => setRunLanguage(e.target.value as "javascript" | "python")}><option value="javascript">JavaScript</option><option value="python">Python</option></select><button className="run-small" onClick={() => void runCode()} disabled={!current || runState === "running"}><Play size={12}/> {runState === "running" ? "Running…" : "Run"}</button><button onClick={() => { setRunResult(null); setRunError(""); setRunState("idle"); }} title="Clear output"><Trash2 size={13}/></button><button onClick={() => setOutputOpen(false)} title="Close"><X size={14}/></button></div></div><div className="output-content">{runError ? <pre className="error-text">{runError}</pre> : runResult ? <><pre>{runResult.stdout || (runResult.stderr ? "" : "Program finished with no output.")}</pre>{runResult.stderr && <pre className="error-text">{runResult.stderr}</pre>}<div className="run-meta">Exit code: {runResult.exitCode ?? "unknown"} · {runResult.duration} ms · {runResult.timedOut ? "Timed out" : runResult.exitCode === 0 ? "Success" : "Failed"}</div></> : <span className="muted">Execution results will appear here.</span>}</div></section></>}
 
-      <footer className="statusbar"><div><span><GitBranch size={12}/> main</span><span>{dirty.length} unsaved</span></div><div><span>{notice}</span><span>{current?.language ?? "Plain Text"}</span><span>UTF-8</span><span>Spaces: 2</span><span>STUZHA</span></div></footer>
+      <footer className="statusbar"><div><span title={gitInfo.isRepo ? "Current branch" : "No git repository in this workspace"}><GitBranch size={12}/> {gitInfo.isRepo ? gitInfo.branch || "no commits" : "no repository"}</span><span>{gitInfo.changes} changed</span><span>{dirty.length} unsaved</span></div><div><span>{notice}</span><span>{current?.language ?? "Plain Text"}</span><span>UTF-8</span><span>Spaces: 2</span><span>STUZHA</span></div></footer>
     </div>
   );
 }
